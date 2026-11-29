@@ -1896,14 +1896,16 @@ body.is-fullscreen .hse-board {
   flex: 1;
 }
 
+/* DASHBOARD PANEL TITLES */
+
 .hb-panel-title {
-  background: #f2f6fb;
-  color: #0e5aa7;
-  font-weight: 700;
-  font-size: clamp(11px, 1vw, 13px);
-  padding: 4px 8px;
-  text-align: center;
-  border-bottom: 1px solid #cfd9e5;
+  background: #DCEBFA;
+  color: #12345A;
+  font-weight: 800;
+  font-size: 18px;
+  padding: 8px 10px;
+  text-align: left;
+  border-bottom: 1px solid #C8DCF5;
   text-transform: uppercase;
   flex-shrink: 0;
 }
@@ -2146,11 +2148,22 @@ body.is-fullscreen .hse-board {
     grid-template-columns: 1fr;
   }
 }
-/* FORCE ALL DASHBOARD TABLE HEADERS LEFT */
+/* DASHBOARD TABLE SUBHEADERS */
 
-.table-container table thead th,
-.table-container table thead th * ,
-table thead th {
+.hb-table thead th {
   text-align: left !important;
-  justify-content: flex-start !important;
+  font-size: 15px !important;
+  font-weight: 800 !important;
+  color: #12345A !important;
+  background: #E8F1FC !important;
+  padding: 13px 10px !important;
+  line-height: 1.4;
+}
+/* DASHBOARD TABLE CONTENTS */
+
+.hb-table tbody td {
+  font-size: 14px !important;
+  color: #12345A;
+  padding: 12px 10px;
+  line-height: 1.4;
 }
