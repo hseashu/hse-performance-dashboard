@@ -112,7 +112,7 @@ function dashModule() {
 
           <div class="hb-header-side right-side">
             <div style="display:flex; align-items:center; gap:10px; margin-right:10px;">
-              <span class="hb-date" style="font-size:12px; font-weight:700; opacity:0.9;">Updated: ${new Date().toLocaleDateString('en-GB')}</span>
+              <span class="hb-date" style="font-size:12px; font-weight:700; opacity:0.9;">Updated: ${escapeHTML(data.latestDataDateDisplay || "No data available")}</span>
               <button class="hb-fs-btn" id="hb-fullscreen-btn">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
               </button>
