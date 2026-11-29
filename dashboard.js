@@ -19,8 +19,20 @@ function dashModule() {
     return def;
   };
 
-  let dashSettings = {};
+let dashSettings = {};
   let brandLogos = { left: null, right: null };
+  let assetsLoaded = false;
+  let assetsPromise = null;
+  let fsListenerBound = false;
+
+  function ensureFullscreenListener() {
+    if (fsListenerBound) return;
+    fsListenerBound = true;
+    document.addEventListener("fullscreenchange", () => {
+      document.body.classList.toggle("is-fullscreen", !!document.fullscreenElement);
+    });
+  }
+  ensureFullscreenListener();
 
   async function toggleFullscreen() {
     try {
@@ -34,23 +46,49 @@ function dashModule() {
     }
   }
 
-  // Fetch settings and logos before render
-  async function loadAssets() {
-    try {
-      const res = await apiRequest("settings.get");
-      dashSettings = res.settings || {};
-    } catch (e) { console.warn("Settings load failed", e); }
+  // Fetch settings and logos in parallel before render
+  async function loadAssets(force = false) {
+    if (assetsLoaded && !force) return;
+    if (assetsPromise && !force) return assetsPromise;
+
+    assetsPromise = (async () => {
+      const [settingsRes, brandingRes] = await Promise.allSettled([
+        apiRequest("settings.get"),
+        apiRequest("branding.get")
+      ]);
+
+      let anyOk = false;
+
+      if (settingsRes.status === "fulfilled") {
+        dashSettings = settingsRes.value?.settings || {};
+        anyOk = true;
+      } else {
+        console.warn("Settings load failed", settingsRes.reason);
+      }
+
+      if (brandingRes.status === "fulfilled") {
+        brandLogos = brandingRes.value?.data || { left: null, right: null };
+        anyOk = true;
+      } else {
+        console.warn("Branding load failed", brandingRes.reason);
+      }
+
+      if (anyOk) {
+        assetsLoaded = true;
+      }
+    })();
 
     try {
-      const brand = await apiRequest("branding.get");
-      brandLogos = brand.data || { left: null, right: null };
-    } catch (e) { console.warn("Branding load failed", e); }
+      await assetsPromise;
+    } finally {
+      assetsPromise = null;
+    }
   }
 
   async function render(data) {
     if (!data) return renderEmpty();
 
-    if (!dashSettings.key_message) {
+    if (!assetsLoaded) {
       await loadAssets();
     }
 
@@ -279,17 +317,13 @@ function dashModule() {
         </div>
 
         <footer class="hb-footer">
-          <span>Updated: ${new Date().toLocaleDateString('en-GB')}</span>
+          <span>Updated: ${escapeHTML(data.latestDataDateDisplay || "No data available")}</span>
         </footer>
       </div>
     `;
 
     const fsBtn = $("hb-fullscreen-btn");
     if (fsBtn) fsBtn.addEventListener("click", toggleFullscreen);
-    
-    document.addEventListener("fullscreenchange", () => {
-      document.body.classList.toggle("is-fullscreen", !!document.fullscreenElement);
-    });
   }
 
   function renderEmpty() {
@@ -297,7 +331,14 @@ function dashModule() {
     if (board) board.innerHTML = `<p style="padding:20px;text-align:center;">No dashboard data available. Please select a site.</p>`;
   }
 
-  return { render, renderEmpty };
+  function reset() {
+    dashSettings = {};
+    brandLogos = { left: null, right: null };
+    assetsLoaded = false;
+    assetsPromise = null;
+  }
+
+  return { render, renderEmpty, reset };
 }
 
 window.__hseDashboard = dashModule;
