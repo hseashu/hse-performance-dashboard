@@ -2146,3 +2146,11 @@ body.is-fullscreen .hse-board {
     grid-template-columns: 1fr;
   }
 }
+/* FORCE ALL DASHBOARD TABLE HEADERS LEFT */
+
+.table-container table thead th,
+.table-container table thead th * ,
+table thead th {
+  text-align: left !important;
+  justify-content: flex-start !important;
+}
