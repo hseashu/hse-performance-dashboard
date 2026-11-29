@@ -1914,8 +1914,9 @@ body.is-fullscreen .hb-refresh-btn { display: none !important; }
   color: #12345A;
   font-weight: 800;
   font-size: 16px;
-  padding: 8px 10px;
-  text-align: left;
+  padding: 5px 10px;
+  line-height: 1.2;
+  text-align: center;
   border-bottom: 1px solid #C8DCF5;
   text-transform: uppercase;
   flex-shrink: 0;
@@ -1932,9 +1933,8 @@ body.is-fullscreen .hb-refresh-btn { display: none !important; }
   padding: 4px 6px;
   border-bottom: 1px solid #eef3f9;
 }
-.hb-table th { background: #e2ecf7; font-size: clamp(9px, 0.8vw, 11px); color: #475467; text-align: left; }
+.hb-table th { background: #e2ecf7; font-size: clamp(9px, 0.8vw, 11px); color: #475467; text-align: left !important; }
 .hb-table .val { text-align: center; font-weight: 700; color: #0e5aa7; }
-.hb-table th { text-align: center !important; }
 .hb-logo { height: 30px; max-width: 80px; object-fit: contain; }
 .hb-logo-space { width: 40px; }
 
