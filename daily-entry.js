@@ -214,7 +214,6 @@ function deModule() {
       setMsg("de-daily-msg", "Daily record saved successfully.", "success");
       showMessage("Daily record saved.", "success");
       if (L) L.hide();
-      await refreshDashboard();
     } catch (error) {
       console.error("daily.save failed:", error);
       setMsg("de-daily-msg", "Save failed: " + (error.message || "Unknown"), "error");
@@ -418,7 +417,6 @@ function deModule() {
       if (ts) ts.classList.add("hidden");
 
       if (L) L.hide();
-      await refreshDashboard();
     } catch (error) {
       console.error("activities.saveMulti failed:", error);
       setMsg("de-act-msg", "Save failed: " + (error.message || "Unknown"), "error");
@@ -491,7 +489,6 @@ function deModule() {
       const dateInput = form.querySelector('input[name="date"]');
       if (dateInput) dateInput.value = todayISO();
       if (L) L.hide();
-      await refreshDashboard();
     } catch (error) {
       console.error("compliance.save failed:", error);
       setMsg("de-comp-msg", "Save failed: " + (error.message || "Unknown"), "error");
