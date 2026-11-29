@@ -46,6 +46,16 @@ const state = {
 ================================================ */
 
 const $ = (id) => document.getElementById(id);
+let isManualLoginInProgress = false;
+let dashboardInstance = null;
+let dashboardRequestSeq = 0;
+
+function getDashboardInstance() {
+  if (!dashboardInstance && typeof window.__hseDashboard === "function") {
+    dashboardInstance = window.__hseDashboard();
+  }
+  return dashboardInstance;
+}
 
 function showMessage(message, type = "success") {
   const container = $("toast-container");
@@ -172,6 +182,7 @@ async function apiRequest(action, payload = {}) {
 
 async function login(email, password) {
   const button = $("login-button");
+  isManualLoginInProgress = true;
 
   try {
     button.disabled = true;
@@ -186,17 +197,24 @@ async function login(email, password) {
 
     const result = await apiRequest("auth.me");
 
-    state.profile = result.user;
+    const profile = result.user || result.data?.user;
+    if (!profile) {
+      throw new Error("USER_PROFILE_MISSING");
+    }
 
-    await initializeUserInterface();
+    state.user = state.auth.currentUser;
+    state.profile = profile;
 
     showApplication();
+    await initializeUserInterface();
     showMessage("Login successful");
 
   } catch (error) {
     console.error("Login error:", error);
 
-    await state.firebase.signOut(state.auth);
+    try {
+      await state.firebase.signOut(state.auth);
+    } catch (_) {}
 
     setLoginMessage(
       getFriendlyError(error),
@@ -204,6 +222,7 @@ async function login(email, password) {
     );
 
   } finally {
+    isManualLoginInProgress = false;
     button.disabled = false;
     button.textContent = "Sign In";
   }
@@ -216,9 +235,16 @@ async function logout() {
     console.error("Logout error:", error);
   }
 
+  state.user = null;
   state.profile = null;
   state.sites = [];
+  state.selectedSite = "";
+  state.selectedMonth = currentMonth();
   state.dashboard = null;
+
+  if (dashboardInstance && typeof dashboardInstance.reset === "function") {
+    dashboardInstance.reset();
+  }
 
   showLogin();
   setLoginMessage("You have signed out.");
@@ -369,11 +395,9 @@ async function loadSites() {
 async function loadDashboard() {
   if (!state.selectedSite) return;
 
-  // Purana code:
-  // const content = $("kpi-grid");
-  // content.innerHTML = "<p>Loading dashboard data...</p>";
+  const reqId = ++dashboardRequestSeq;
+  const targetSite = state.selectedSite;
 
-  // Corrected code:
   const board = $("dashboard-page");
   if (board) {
     board.innerHTML = `<div style="padding:50px;text-align:center;color:#666;">
@@ -384,24 +408,29 @@ async function loadDashboard() {
 
   try {
     const result = await apiRequest("dashboard.get", {
-      siteId: state.selectedSite,
+      siteId: targetSite,
       month: state.selectedMonth
     });
 
+    if (reqId !== dashboardRequestSeq || state.selectedSite !== targetSite) {
+      return;
+    }
+
     state.dashboard = result.data || result.dashboard || result;
 
-    // Call new Dashboard engine
-    if (window.__hseDashboard) {
-      window.__hseDashboard().render(state.dashboard);
+    const dash = getDashboardInstance();
+    if (dash) {
+      await dash.render(state.dashboard);
     } else {
       console.warn("New dashboard engine not loaded");
     }
 
   } catch (error) {
+    if (reqId !== dashboardRequestSeq) return;
     console.error("Dashboard loading error:", error);
-    const board = $("dashboard-page");
-    if (board) {
-      board.innerHTML = '<p class="message error" style="padding:20px;">Unable to load dashboard data.</p>';
+    const boardEl = $("dashboard-page");
+    if (boardEl) {
+      boardEl.innerHTML = '<p class="message error" style="padding:20px;">Unable to load dashboard data.</p>';
     }
     showMessage("Dashboard data could not be loaded.", "error");
   }
@@ -635,16 +664,20 @@ function renderEmergency(emergency) {
 ================================================ */
 
 function renderEmptyDashboard() {
-  $("kpi-grid").innerHTML =
-    "<p>No dashboard data available for this site.</p>";
+  const dash = getDashboardInstance();
+  if (dash && typeof dash.renderEmpty === "function") {
+    dash.renderEmpty();
+  }
 
-  $("performance-table-body").innerHTML = "";
-  $("activity-summary").innerHTML = "";
-  $("compliance-summary").innerHTML = "";
-  $("recognition-summary").innerHTML = "";
-  $("emergency-summary").innerHTML = "";
+  if ($("kpi-grid")) {
+    $("kpi-grid").innerHTML = "<p>No dashboard data available for this site.</p>";
+  }
+  if ($("performance-table-body")) $("performance-table-body").innerHTML = "";
+  if ($("activity-summary")) $("activity-summary").innerHTML = "";
+  if ($("compliance-summary")) $("compliance-summary").innerHTML = "";
+  if ($("recognition-summary")) $("recognition-summary").innerHTML = "";
+  if ($("emergency-summary")) $("emergency-summary").innerHTML = "";
 }
-
 
 /* ================================================
    SITE MANAGEMENT PAGE
@@ -847,7 +880,7 @@ async function restoreSession(user = state.auth?.currentUser) {
 
     console.log("[AUTH] Firebase session restored.");
 
-    const result = await apiRequest("auth.me");
+    const result = await apiRequest("auth.me", { skipLastLogin: true });
 
     console.log("[AUTH] Backend auth.me response:", result);
 
@@ -892,6 +925,9 @@ async function startApplication() {
           "[AUTH] Firebase state:",
           user ? "SIGNED IN" : "SIGNED OUT"
         );
+       if (isManualLoginInProgress) {
+          return;
+        }
 
         if (user) {
           await restoreSession(user);
