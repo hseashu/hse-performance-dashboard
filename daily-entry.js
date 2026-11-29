@@ -217,6 +217,7 @@ function deModule() {
         </select>`
       : `<strong>${escapeHTML(siteId)}</strong>`;
 
+    if (activeTab === "bulk" && !isAdmin()) activeTab = "daily";
     resetEditModes();
 
     renderContainer(`
@@ -229,6 +230,7 @@ function deModule() {
           <button class="de-tab ${activeTab === "daily" ? "active" : ""}" data-tab="daily">Daily HSE</button>
           <button class="de-tab ${activeTab === "activities" ? "active" : ""}" data-tab="activities">Activities</button>
           <button class="de-tab ${activeTab === "compliance" ? "active" : ""}" data-tab="compliance">Compliance</button>
+          ${isAdmin() ? `<button class="de-tab ${activeTab === "bulk" ? "active" : ""}" data-tab="bulk">Bulk Import</button>` : ""}
         </div>
       </div>
       <div id="de-tab-content"></div>
@@ -264,6 +266,7 @@ function deModule() {
     if (activeTab === "daily") return renderDailyTab();
     if (activeTab === "activities") return renderActivitiesTab();
     if (activeTab === "compliance") return renderComplianceTab();
+    if (activeTab === "bulk" && isAdmin()) return renderBulkTab();
   }
 
   /* =====================================================
@@ -1097,6 +1100,249 @@ function deModule() {
       if (L) L.buttonBusy(btn, false);
       if (L) L.hide();
     }
+  }
+
+  /* =====================================================
+     6. TAB 4 — BULK IMPORT (ADMIN ONLY)
+  ===================================================== */
+
+  const BULK_TEMPLATES = {
+    daily: {
+      filename: "daily_hse_template.csv",
+      csv: "Date,Fatality,LTI,MTC,FAC,Near_Miss,Unsafe_Acts,Unsafe_Conditions,Manpower,Working_Hours,Remarks\n2026-10-01,0,0,0,0,1,2,1,45,8,Routine shift"
+    },
+    activities: {
+      filename: "activities_template.csv",
+      csv: "Date,Activity_Type,Count,Topic,Sessions,Participants,Duration_Minutes,Remarks\n2026-10-01,Toolbox Talks Conducted,2,,,,,Morning TBT\n2026-10-01,Safety Trainings,1,Work at Height,1,15,60,Harness check"
+    },
+    compliance: {
+      filename: "compliance_template.csv",
+      csv: "Date,Observations_Closed,Remarks\n2026-10-01,3,Closed site observations"
+    }
+  };
+
+  const BULK_HEADER_MAP = {
+    date: "date", siteid: "siteId", fatality: "Fatality", lti: "LTI", mtc: "MTC", fac: "FAC",
+    nearmiss: "Near_Miss", unsafeacts: "Unsafe_Acts", unsafeconditions: "Unsafe_Conditions",
+    manpower: "Manpower", workinghours: "Working_Hours", remarks: "Remarks",
+    activitytype: "activityType", count: "count", topic: "topicName", topicname: "topicName",
+    sessions: "sessions", participants: "participants", durationminutes: "durationMinutes",
+    duration: "durationMinutes", traininghours: "trainingHours",
+    observationsclosed: "observationsClosed", obsclosed: "observationsClosed"
+  };
+
+  function normalizeBulkDate(raw) {
+    const t = String(raw || "").trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(t)) return t;
+    let m = t.match(/^(\d{2})[-/](\d{2})[-/](\d{4})$/);
+    if (m) return `${m[3]}-${m[2]}-${m[1]}`;
+    m = t.match(/^(\d{4})\/(\d{2})\/(\d{2})$/);
+    if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+    return t;
+  }
+
+  function splitDelimitedLine(line, delim) {
+    if (delim === "\t") return line.split("\t").map(v => v.trim());
+    const out = [];
+    let cur = "", inQuotes = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (ch === '"') {
+        if (inQuotes && line[i + 1] === '"') { cur += '"'; i++; }
+        else inQuotes = !inQuotes;
+      } else if (ch === "," && !inQuotes) {
+        out.push(cur.trim());
+        cur = "";
+      } else {
+        cur += ch;
+      }
+    }
+    out.push(cur.trim());
+    return out;
+  }
+
+  function parseBulkText(rawText) {
+    const lines = String(rawText || "").replace(/\r\n/g, "\n").replace(/\r/g, "\n")
+      .split("\n").map(l => l.trim()).filter(Boolean);
+    if (lines.length < 2) return { rows: [], headers: [], error: "Paste at least 1 header row and 1 data row." };
+
+    const delim = lines[0].includes("\t") ? "\t" : ",";
+    const rawHeaders = splitDelimitedLine(lines[0], delim);
+    const mappedHeaders = rawHeaders.map(h => BULK_HEADER_MAP[h.toLowerCase().replace(/[^a-z0-9]/g, "")] || "");
+
+    if (!mappedHeaders.includes("date")) {
+      return { rows: [], headers: rawHeaders, error: 'Missing "Date" column in first row.' };
+    }
+
+    const rows = [];
+    for (let i = 1; i < lines.length; i++) {
+      const cells = splitDelimitedLine(lines[i], delim);
+      if (cells.every(c => c === "")) continue;
+      const obj = {};
+      mappedHeaders.forEach((key, idx) => {
+        if (!key) return;
+        const val = cells[idx] ?? "";
+        obj[key] = key === "date" ? normalizeBulkDate(val) : val;
+      });
+      rows.push(obj);
+    }
+    return { rows, headers: rawHeaders, error: "" };
+  }
+
+  function renderBulkTab() {
+    const c = $("de-tab-content");
+    if (!c) return;
+
+    c.innerHTML = `
+      <div class="de-form">
+        <div class="de-form-grid">
+          <div class="sm-field">
+            <label for="de-bulk-type">Import Data Type *</label>
+            <select id="de-bulk-type">
+              <option value="daily">Daily HSE (Daily_Log)</option>
+              <option value="activities">Activities (Activities_Log)</option>
+              <option value="compliance">Compliance (Compliance_Log)</option>
+            </select>
+          </div>
+          <div class="sm-field">
+            <label for="de-bulk-file">Upload CSV File (Optional)</label>
+            <input type="file" id="de-bulk-file" accept=".csv,text/csv,text/plain">
+          </div>
+        </div>
+
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+          <button type="button" class="btn-small" id="de-bulk-sample">Download Sample CSV Template</button>
+          <label id="de-bulk-dup-wrap" style="display:flex;align-items:center;gap:6px;font-size:13px;color:#344054;cursor:pointer;">
+            <input type="checkbox" id="de-bulk-overwrite"> Overwrite existing Daily HSE dates if already saved
+          </label>
+        </div>
+
+        <p class="de-hint">
+          Excel ya Google Sheet se header row samet rows copy karke niche paste karein, ya CSV file upload karein.
+          (Optional <code>Site_ID</code> column na ho to data selected site <strong>${escapeHTML(currentSiteId())}</strong> me save hoga.)
+        </p>
+
+        <div class="sm-field">
+          <label for="de-bulk-text">Paste Excel / CSV Data *</label>
+          <textarea id="de-bulk-text" rows="7" placeholder="Date,Fatality,LTI,..."></textarea>
+        </div>
+
+        <div id="de-bulk-preview"></div>
+        <div id="de-bulk-msg" class="message"></div>
+
+        <div class="sm-form-actions">
+          <button type="button" class="primary-button" id="de-bulk-submit" style="width:auto;min-width:170px;margin-top:0;">
+            Import Rows
+          </button>
+        </div>
+      </div>
+    `;
+
+    animateTabSwap(c);
+
+    let parsedState = { rows: [], error: "" };
+
+    const updatePreview = () => {
+      const raw = $("de-bulk-text")?.value || "";
+      const prevEl = $("de-bulk-preview");
+      if (!raw.trim()) {
+        parsedState = { rows: [], error: "" };
+        if (prevEl) prevEl.innerHTML = "";
+        return;
+      }
+      parsedState = parseBulkText(raw);
+      if (parsedState.error) {
+        if (prevEl) prevEl.innerHTML = `<p class="message error">${escapeHTML(parsedState.error)}</p>`;
+        return;
+      }
+      const sample = parsedState.rows.slice(0, 5);
+      const keys = Object.keys(sample[0] || {});
+      if (prevEl) {
+        prevEl.innerHTML = `
+          <div class="de-calc-preview" style="margin-bottom:8px;">
+            <strong>Ready to import:</strong> ${parsedState.rows.length} row(s)
+            <small>(Showing first ${sample.length})</small>
+          </div>
+          <div class="table-container">
+            <table>
+              <thead><tr>${keys.map(k => `<th>${escapeHTML(k)}</th>`).join("")}</tr></thead>
+              <tbody>${sample.map(r => `<tr>${keys.map(k => `<td>${escapeHTML(r[k] ?? "")}</td>`).join("")}</tr>`).join("")}</tbody>
+            </table>
+          </div>
+        `;
+      }
+    };
+
+    $("de-bulk-type")?.addEventListener("change", (e) => {
+      const dupWrap = $("de-bulk-dup-wrap");
+      if (dupWrap) dupWrap.style.display = e.target.value === "daily" ? "flex" : "none";
+    });
+
+    $("de-bulk-sample")?.addEventListener("click", () => {
+      const t = BULK_TEMPLATES[$("de-bulk-type")?.value || "daily"];
+      const blob = new Blob([t.csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = t.filename;
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    $("de-bulk-file")?.addEventListener("change", (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        if ($("de-bulk-text")) $("de-bulk-text").value = String(reader.result || "");
+        updatePreview();
+      };
+      reader.readAsText(file);
+    });
+
+    $("de-bulk-text")?.addEventListener("input", updatePreview);
+
+    $("de-bulk-submit")?.addEventListener("click", async () => {
+      updatePreview();
+      if (parsedState.error) return setMsg("de-bulk-msg", parsedState.error, "error");
+      if (!parsedState.rows.length) return setMsg("de-bulk-msg", "Please paste or upload CSV data first.", "error");
+
+      const siteId = currentSiteId();
+      const importType = $("de-bulk-type")?.value || "daily";
+      const duplicateMode = $("de-bulk-overwrite")?.checked ? "overwrite" : "skip";
+      const btn = $("de-bulk-submit");
+
+      setMsg("de-bulk-msg", "", "");
+      if (L) L.show(`Importing ${parsedState.rows.length} row(s)...`);
+      if (L) L.buttonBusy(btn, true, "Importing...");
+
+      try {
+        let totalIns = 0, totalUpd = 0, totalSkip = 0;
+        const CHUNK = 400;
+        for (let i = 0; i < parsedState.rows.length; i += CHUNK) {
+          const batch = parsedState.rows.slice(i, i + CHUNK);
+          const res = await apiRequest("dataEntry.bulkImport", {
+            siteId, importType, duplicateMode, rows: batch
+          });
+          totalIns += res.inserted || 0;
+          totalUpd += res.updated || 0;
+          totalSkip += res.skipped || 0;
+        }
+        const summary = `Imported ${totalIns} new, updated ${totalUpd}, skipped ${totalSkip}.`;
+        setMsg("de-bulk-msg", summary, "success");
+        showMessage(summary, "success");
+        if ($("de-bulk-text")) $("de-bulk-text").value = "";
+        if ($("de-bulk-file")) $("de-bulk-file").value = "";
+        updatePreview();
+        await loadEntryLists(siteId);
+      } catch (err) {
+        console.error("dataEntry.bulkImport failed:", err);
+        setMsg("de-bulk-msg", "Import failed: " + (err.message || "Error"), "error");
+      } finally {
+        if (L) L.buttonBusy(btn, false);
+        if (L) L.hide();
+      }
+    });
   }
 
   return { render: renderShell };
