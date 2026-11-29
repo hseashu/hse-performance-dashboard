@@ -195,18 +195,20 @@ async function login(email, password) {
       password
     );
 
-    const result = await apiRequest("auth.me");
+    const result = await apiRequest("auth.me", { includeSites: true });
 
     const profile = result.user || result.data?.user;
     if (!profile) {
       throw new Error("USER_PROFILE_MISSING");
     }
 
+    const sites = Array.isArray(result.sites) ? result.sites : null;
+
     state.user = state.auth.currentUser;
     state.profile = profile;
 
     showApplication();
-    await initializeUserInterface();
+    await initializeUserInterface(sites);
     showMessage("Login successful");
 
   } catch (error) {
@@ -229,10 +231,16 @@ async function login(email, password) {
 }
 
 async function logout() {
+  const uid = state.user?.uid || state.profile?.uid || state.auth?.currentUser?.uid || "";
+
   try {
     await state.firebase.signOut(state.auth);
   } catch (error) {
     console.error("Logout error:", error);
+  }
+
+  if (uid && window.__hseCache) {
+    await window.__hseCache.clearUser(uid);
   }
 
   state.user = null;
@@ -284,7 +292,7 @@ function getFriendlyError(error) {
    7. USER INTERFACE INITIALIZATION
 ================================================ */
 
-async function initializeUserInterface() {
+async function initializeUserInterface(preloadedSites = null) {
   const profile = state.profile;
 
   if (!profile) throw new Error("USER_PROFILE_MISSING");
@@ -328,55 +336,72 @@ async function initializeUserInterface() {
   const monthSelector = $("month-selector");
   if (monthSelector) monthSelector.value = state.selectedMonth;
 
-  await loadSites();
+  await loadSites(preloadedSites);
 }
 
 /* ================================================
    8. SITE MANAGEMENT / SELECTION
 ================================================ */
 
-async function loadSites() {
-  const result = await apiRequest("sites.list");
+async function loadSites(preloadedSites = null) {
+  let list = preloadedSites;
 
-  const list =
-    result.sites ||
-    result.data?.sites ||
-    result.data ||
-    [];
+  if (!Array.isArray(list)) {
+    const result = await apiRequest("sites.list");
+    list =
+      result.sites ||
+      result.data?.sites ||
+      result.data ||
+      [];
+  }
 
   state.sites = Array.isArray(list) ? list : [];
 
   const selector = $("site-selector");
   selector.innerHTML = "";
 
-  if (state.profile.role.toLowerCase() === "admin") {
-    selector.disabled = false;
-  } else {
-    selector.disabled = true;
-  }
+  const isAdmin = state.profile.role.toLowerCase() === "admin";
+  selector.disabled = !isAdmin;
+
+  const activeIds = new Set();
 
   state.sites.forEach(site => {
     const id = site.Site_ID || site.siteId || site.id;
     const name = site.Site_Name || site.siteName || site.name;
-
     if (!id) return;
 
+    activeIds.add(id);
     const option = document.createElement("option");
     option.value = id;
     option.textContent = name || id;
-
     selector.appendChild(option);
   });
 
-  if (!state.selectedSite && state.sites.length) {
-    state.selectedSite =
-      state.sites[0].Site_ID ||
-      state.sites[0].siteId ||
-      state.sites[0].id;
+  const uid = state.profile?.uid || state.user?.uid || "";
+
+  if (!isAdmin) {
+    const assigned = state.profile.siteId || "";
+    state.selectedSite = activeIds.has(assigned) ? assigned : "";
+  } else {
+    if (!state.selectedSite && uid && window.__hseCache) {
+      const meta = await window.__hseCache.getMeta(uid);
+      if (meta?.selectedSite && activeIds.has(meta.selectedSite)) {
+        state.selectedSite = meta.selectedSite;
+      }
+    }
+    if ((!state.selectedSite || !activeIds.has(state.selectedSite)) && state.sites.length) {
+      state.selectedSite =
+        state.sites[0].Site_ID ||
+        state.sites[0].siteId ||
+        state.sites[0].id;
+    }
   }
 
   if (state.selectedSite) {
     selector.value = state.selectedSite;
+    if (uid && window.__hseCache) {
+      window.__hseCache.setMeta(uid, { selectedSite: state.selectedSite });
+    }
   }
 
   if (!state.selectedSite) {
@@ -392,14 +417,35 @@ async function loadSites() {
    9. DASHBOARD DATA
 ================================================ */
 
-async function loadDashboard() {
-  if (!state.selectedSite) return;
+async function loadDashboard(options = {}) {
+  if (!state.selectedSite) return { ok: false };
 
+  const forceRefresh = options && options.forceRefresh === true;
   const reqId = ++dashboardRequestSeq;
   const targetSite = state.selectedSite;
+  const uid = state.profile?.uid || state.user?.uid || "";
+  const dash = getDashboardInstance();
+
+  if (!forceRefresh && uid && window.__hseCache) {
+    const cached = await window.__hseCache.getSnapshot(uid, targetSite);
+    if (reqId !== dashboardRequestSeq || state.selectedSite !== targetSite) {
+      return { ok: false, stale: true };
+    }
+    if (cached && cached.data && cached.data.site?.siteId === targetSite) {
+      state.dashboard = cached.data;
+      if (dash) {
+        await dash.render(state.dashboard, {
+          fromCache: true,
+          cachedAt: cached.cachedAt,
+          uid
+        });
+      }
+      return { ok: true, fromCache: true };
+    }
+  }
 
   const board = $("dashboard-page");
-  if (board) {
+  if (!forceRefresh && board) {
     board.innerHTML = `<div style="padding:50px;text-align:center;color:#666;">
       <div class="hse-loader-spinner" style="margin:0 auto 15px;"></div>
       Loading dashboard data...
@@ -407,35 +453,66 @@ async function loadDashboard() {
   }
 
   try {
-    const result = await apiRequest("dashboard.get", {
+    const dashPromise = apiRequest("dashboard.get", {
       siteId: targetSite,
       month: state.selectedMonth
     });
 
-    if (reqId !== dashboardRequestSeq || state.selectedSite !== targetSite) {
-      return;
+    const assetsPromise =
+      forceRefresh && dash && typeof dash.refreshAssets === "function"
+        ? dash.refreshAssets(uid)
+        : Promise.resolve();
+
+    const [dashSettled] = await Promise.allSettled([dashPromise, assetsPromise]);
+
+    if (dashSettled.status !== "fulfilled") {
+      throw dashSettled.reason;
     }
 
-    state.dashboard = result.data || result.dashboard || result;
+    if (reqId !== dashboardRequestSeq || state.selectedSite !== targetSite) {
+      return { ok: false, stale: true };
+    }
 
-    const dash = getDashboardInstance();
+    const result = dashSettled.value;
+    const freshData = result.data || result.dashboard || result;
+
+    if (!freshData || typeof freshData !== "object" || freshData.site?.siteId !== targetSite) {
+      throw new Error("INVALID_DASHBOARD_RESPONSE");
+    }
+
+    state.dashboard = freshData;
+
+    if (uid && window.__hseCache) {
+      await window.__hseCache.setSnapshot(uid, targetSite, freshData);
+    }
+
     if (dash) {
-      await dash.render(state.dashboard);
+      await dash.render(state.dashboard, {
+        fromCache: false,
+        uid
+      });
     } else {
       console.warn("New dashboard engine not loaded");
     }
 
+    return { ok: true, fromCache: false };
+
   } catch (error) {
-    if (reqId !== dashboardRequestSeq) return;
+    if (reqId !== dashboardRequestSeq) return { ok: false, stale: true };
     console.error("Dashboard loading error:", error);
-    const boardEl = $("dashboard-page");
-    if (boardEl) {
-      boardEl.innerHTML = '<p class="message error" style="padding:20px;">Unable to load dashboard data.</p>';
+
+    if (forceRefresh && state.dashboard && state.dashboard.site?.siteId === targetSite) {
+      showMessage("Refresh failed. Showing last saved snapshot.", "error");
+      return { ok: false, error };
+    }
+
+    if (board) {
+      board.innerHTML = '<p class="message error" style="padding:20px;">Unable to load dashboard data.</p>';
     }
     showMessage("Dashboard data could not be loaded.", "error");
+    return { ok: false, error };
   }
 }
-
 /* ================================================
    10. DASHBOARD RENDERING
 ================================================ */
@@ -844,8 +921,12 @@ function bindEvents() {
 
   $("logout-button").addEventListener("click", logout);
 
-  $("site-selector").addEventListener("change", async event => {
+$("site-selector").addEventListener("change", async event => {
     state.selectedSite = event.target.value;
+    const uid = state.profile?.uid || state.user?.uid || "";
+    if (uid && window.__hseCache && state.selectedSite) {
+      window.__hseCache.setMeta(uid, { selectedSite: state.selectedSite });
+    }
     await loadDashboard();
   });
 
@@ -880,7 +961,10 @@ async function restoreSession(user = state.auth?.currentUser) {
 
     console.log("[AUTH] Firebase session restored.");
 
-    const result = await apiRequest("auth.me", { skipLastLogin: true });
+    const result = await apiRequest("auth.me", {
+      skipLastLogin: true,
+      includeSites: true
+    });
 
     console.log("[AUTH] Backend auth.me response:", result);
 
@@ -890,17 +974,25 @@ async function restoreSession(user = state.auth?.currentUser) {
       throw new Error("User profile missing in auth.me response");
     }
 
+    const sites = Array.isArray(result.sites) ? result.sites : null;
+
     state.user = user;
     state.profile = profile;
 
     showApplication();
 
-    await initializeUserInterface();
+    await initializeUserInterface(sites);
 
     console.log("[AUTH] Session restoration successful.");
 
   } catch (error) {
     console.error("[AUTH] Session restoration failed:", error);
+    if (user?.uid && window.__hseCache) {
+      await window.__hseCache.clearUser(user.uid);
+    }
+    try {
+      await state.firebase.signOut(state.auth);
+    } catch (_) {}
     showLogin();
   }
 }
