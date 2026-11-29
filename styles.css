@@ -1812,6 +1812,23 @@ body.is-fullscreen .hse-board {
 }
 .hb-fs-btn:hover { background: rgba(255,255,255,0.4); }
 .hb-fs-btn svg { width: 20px; height: 20px; }
+.hb-refresh-btn {
+  background: rgba(255,255,255,0.2);
+  border: none;
+  color: #fff;
+  border-radius: 6px;
+  padding: 6px;
+  cursor: pointer;
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.hb-refresh-btn:hover { background: rgba(255,255,255,0.4); }
+.hb-refresh-btn:disabled { opacity: 0.65; cursor: wait; }
+.hb-refresh-btn svg { width: 20px; height: 20px; }
+.hb-refresh-btn.is-spinning svg { animation: hseLoaderSpin 0.8s linear infinite; }
+body.is-fullscreen .hb-refresh-btn { display: none !important; }
 
 /* PREMIUM SUBHEADER */
 .hb-subheader {
