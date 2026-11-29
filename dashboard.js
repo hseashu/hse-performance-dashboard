@@ -188,7 +188,7 @@ function dashModule() {
             <div class="hb-panel hb-training-panel">
               <div class="hb-panel-title">Training View</div>
               <table class="hb-table">
-                <thead><tr><th style="text-align:center">Metric</th><th style="text-align:center">Entire Project</th><th style="text-align:center">Current Month</th></tr></thead>
+                <thead><tr><th>Particulars</th><th>Entire Project</th><th>Current Month</th></tr></thead>
                 <tbody>
                   <tr><td>${icons.training} Sessions</td><td class="val">${fmt(oTrain.sessions)}</td><td class="val">${fmt(mTrain.sessions)}</td></tr>
                   <tr><td>Participants</td><td class="val">${fmt(oTrain.participants)}</td><td class="val">${fmt(mTrain.participants)}</td></tr>
@@ -203,7 +203,7 @@ function dashModule() {
             <div class="hb-panel hb-act-panel">
               <div class="hb-panel-title">HSE Activities</div>
               <table class="hb-table">
-                <thead><tr><th style="text-align:center">Activity</th><th style="text-align:center">Entire Project</th><th style="text-align:center">Current Month</th></tr></thead>
+                <thead><tr><th>Activity</th><th>Entire Project</th><th>Current Month</th></tr></thead>
                 <tbody>
                   <tr><td>${icons.tbt} Toolbox Talks</td><td class="val">${fmt(getV(oAct, ['Toolbox Talks Conducted']))}</td><td class="val">${fmt(getV(mAct, ['Toolbox Talks Conducted']))}</td></tr>
                   <tr><td>${icons.training} Safety Trainings</td><td class="val">${fmt(getV(oAct, ['Safety Trainings']))}</td><td class="val">${fmt(getV(mAct, ['Safety Trainings']))}</td></tr>
@@ -217,7 +217,7 @@ function dashModule() {
             <div class="hb-panel hb-comp-panel">
               <div class="hb-panel-title">OBSERVATION VIEW</div>
               <table class="hb-table">
-                <thead><tr><th style="text-align:center">Metric</th><th style="text-align:center">Entire Project</th><th style="text-align:center">Current Month</th></tr></thead>
+                <thead><tr><th>Metric</th><th>Entire Project</th><th>Current Month</th></tr></thead>
                 <tbody>
                   <tr><td>Obs. Raised</td><td class="val">${fmt(oRaised)}</td><td class="val">${fmt(mRaised)}</td></tr>
                   <tr><td>Obs. Closed</td><td class="val">${fmt(oClosed)}</td><td class="val">${fmt(mClosed)}</td></tr>
