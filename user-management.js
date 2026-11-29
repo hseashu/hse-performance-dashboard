@@ -78,9 +78,10 @@ function umModule() {
           </td>
           <td>${escapeHTML(u.lastLogin || "Never")}</td>
           <td class="actions-cell">
-            ${isSelf
+           ${isSelf
               ? '<small style="color:#667085;">Current Admin</small>'
               : `<button class="btn-small btn-edit" data-action="edit">Edit</button>
+                 <button class="btn-small" data-action="reset-pw">Reset Password</button>
                  <button class="btn-small ${isActive ? "btn-deactivate" : "btn-activate"}" data-action="toggle">
                    ${isActive ? "Deactivate" : "Activate"}
                  </button>`
@@ -196,6 +197,7 @@ function umModule() {
         <div id="um-form-msg" class="message"></div>
 
         <div class="sm-form-actions">
+          ${isEdit ? `<button type="button" class="btn-small" id="um-reset-pw-btn">Send Password Reset Email</button>` : ""}
           <button type="button" class="btn-small" id="um-cancel-btn">Cancel</button>
           <button type="submit" class="primary-button" id="um-submit-btn">
             ${isEdit ? "Update User" : "Create User"}
@@ -217,6 +219,11 @@ function umModule() {
 
     roleSel.addEventListener("change", syncRoleUI);
     syncRoleUI();
+
+    const resetBtn = $("um-reset-pw-btn");
+    if (resetBtn && user) {
+      resetBtn.addEventListener("click", () => resetUserPassword(user, resetBtn));
+    }
 
     $("um-back-btn").addEventListener("click", () => loadList());
     $("um-cancel-btn").addEventListener("click", () => loadList());
@@ -243,12 +250,36 @@ function umModule() {
 
       if (btn.dataset.action === "edit") {
         renderForm(user);
+      } else if (btn.dataset.action === "reset-pw") {
+        await resetUserPassword(user, btn);
       } else if (btn.dataset.action === "toggle") {
         const isActive = String(user.status || "").toLowerCase() === "active";
         const nextStatus = isActive ? "Inactive" : "Active";
         await toggleUser(user, nextStatus, btn);
       }
     });
+  }
+
+  async function resetUserPassword(user, btn) {
+    if (L) L.show("Sending password reset email...");
+    if (L) L.buttonBusy(btn, true, "Sending...");
+
+    try {
+      const res = await apiRequest("users.resetPassword", {
+        data: { uid: user.uid }
+      });
+      const msg = res.message || `Password reset link sent to ${user.email}.`;
+      showMessage(msg, "success");
+      setFormMsg(msg, "success");
+    } catch (error) {
+      console.error("users.resetPassword failed:", error);
+      const errMsg = "Reset failed: " + (error.message || "Unknown error");
+      showMessage(errMsg, "error");
+      setFormMsg(errMsg, "error");
+    } finally {
+      if (L) L.buttonBusy(btn, false);
+      if (L) L.hide();
+    }
   }
 
   async function loadList() {
