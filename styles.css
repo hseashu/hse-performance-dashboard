@@ -579,7 +579,8 @@ button {
 }
 
 
-/* TABLE - ICE BLUE CORPORATE */
+
+/* TABLE - ICE BLUE CORPORATE (COMPACT) */
 
 .table-container {
   width: 100%;
@@ -596,35 +597,27 @@ table {
   color: #12345A;
 }
 
-/* TABLE MAIN TITLE */
-
-.table-title {
-  font-size: 16px !important;
-  font-weight: 800;
-  color: #12345A;
-}
-
 /* TABLE SUBHEADERS */
 
 thead th {
-  padding: 13px 10px;
-  text-align: left !important;
+  padding: 11px 10px;
+  text-align: left;
   font-size: 14px !important;
   font-weight: 800;
   color: #12345A;
   background: #E8F1FC;
   border-bottom: 1px solid #C8DCF5;
-  line-height: 1.4;
+  line-height: normal;
 }
 
 /* TABLE CONTENTS */
 
 tbody td {
-  padding: 12px 10px;
-  font-size: 14px !important;
+  padding: 11px 10px;
+  font-size: 12px !important;
   color: #12345A;
   border-bottom: 1px solid #C8DCF5;
-  line-height: 1.4;
+  line-height: normal;
 }
 
 tbody tr:nth-child(odd) {
@@ -648,6 +641,7 @@ tbody td:not(:first-child) {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
+
 
 /* ACTIVITY SUMMARY */
 
@@ -2147,23 +2141,4 @@ body.is-fullscreen .hse-board {
   .ds-grid {
     grid-template-columns: 1fr;
   }
-}
-/* DASHBOARD TABLE SUBHEADERS */
-
-.hb-table thead th {
-  text-align: left !important;
-  font-size: 14px !important;
-  font-weight: 800 !important;
-  color: #12345A !important;
-  background: #E8F1FC !important;
-  padding: 13px 10px !important;
-  line-height: 1.4;
-}
-/* DASHBOARD TABLE CONTENTS */
-
-.hb-table tbody td {
-  font-size: 12px !important;
-  color: #12345A;
-  padding: 12px 10px;
-  line-height: 1.4;
 }
