@@ -453,9 +453,27 @@ async function loadDashboard(options = {}) {
   }
 
   try {
+    const C = window.__hseCache;
+    const prevRecList =
+      state.dashboard?.site?.siteId === targetSite &&
+      Array.isArray(state.dashboard?.recognition?.list)
+        ? state.dashboard.recognition.list
+        : [];
+    const knownRecHashes = {};
+    const prevRecMap = {};
+
+    for (const item of prevRecList) {
+      if (!item || !item.recognitionId) continue;
+      prevRecMap[item.recognitionId] = item;
+      if (item.photoHash && item.Photo_URL) {
+        knownRecHashes[item.recognitionId] = item.photoHash;
+      }
+    }
+
     const dashPromise = apiRequest("dashboard.get", {
       siteId: targetSite,
-      month: state.selectedMonth
+      month: state.selectedMonth,
+      knownRecHashes
     });
 
     const assetsPromise =
@@ -478,6 +496,42 @@ async function loadDashboard(options = {}) {
 
     if (!freshData || typeof freshData !== "object" || freshData.site?.siteId !== targetSite) {
       throw new Error("INVALID_DASHBOARD_RESPONSE");
+    }
+
+    const incomingRecList = Array.isArray(freshData.recognition?.list)
+      ? freshData.recognition.list
+      : [];
+    const activeRecIds = new Set();
+
+    for (const rec of incomingRecList) {
+      if (!rec || !rec.recognitionId) continue;
+      activeRecIds.add(rec.recognitionId);
+
+      if (rec.photoUnchanged) {
+        const prevItem = prevRecMap[rec.recognitionId];
+        if (prevItem && prevItem.Photo_URL) {
+          rec.Photo_URL = prevItem.Photo_URL;
+        } else if (C && uid) {
+          const cachedImg = await C.getImage(uid, "rec::" + rec.recognitionId);
+          if (cachedImg?.dataUrl) rec.Photo_URL = cachedImg.dataUrl;
+        }
+        rec.photoUnchanged = false;
+      } else if (rec.Photo_URL && C && uid) {
+        await C.setImage(uid, "rec::" + rec.recognitionId, {
+          dataUrl: rec.Photo_URL,
+          hash: rec.photoHash || ""
+        });
+      } else if (!rec.Photo_URL && C && uid) {
+        await C.deleteImage(uid, "rec::" + rec.recognitionId);
+      }
+    }
+
+    if (C && uid) {
+      for (const oldId of Object.keys(prevRecMap)) {
+        if (!activeRecIds.has(oldId)) {
+          await C.deleteImage(uid, "rec::" + oldId);
+        }
+      }
     }
 
     state.dashboard = freshData;
