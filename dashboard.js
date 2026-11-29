@@ -173,7 +173,7 @@ function dashModule() {
             <div class="hb-panel hb-stats-panel">
               <div class="hb-panel-title">HSE Statistics</div>
               <table class="hb-table">
-                <thead><tr><th style="text-align:center">Particulars</th><th style="text-align:center">Entire Project</th><th style="text-align:center">Current Month</th></tr></thead>
+                <thead><tr><th>Particulars</th><th>Entire Project</th><th>Current Month</th></tr></thead>
                 <tbody>
                   <tr><td>${icons.fatality} Fatality</td><td class="val">${fmt(getV(oStats, ['Fatality']))}</td><td class="val">${fmt(getV(mStats, ['Fatality']))}</td></tr>
                   <tr><td>${icons.lti} Lost Time Injury (LTI)</td><td class="val">${fmt(getV(oStats, ['LTI']))}</td><td class="val">${fmt(getV(mStats, ['LTI']))}</td></tr>
