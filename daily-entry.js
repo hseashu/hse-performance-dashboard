@@ -1131,13 +1131,41 @@ function deModule() {
     observationsclosed: "observationsClosed", obsclosed: "observationsClosed"
   };
 
+  const BULK_MONTHS = {
+    jan: "01", feb: "02", mar: "03", apr: "04", may: "05", jun: "06",
+    jul: "07", aug: "08", sep: "09", oct: "10", nov: "11", dec: "12"
+  };
+
+  function isValidISODate(iso) {
+    const m = String(iso || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return false;
+    const y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]);
+    const dt = new Date(y, mo - 1, d);
+    return dt.getFullYear() === y && dt.getMonth() === mo - 1 && dt.getDate() === d;
+  }
+
   function normalizeBulkDate(raw) {
-    const t = String(raw || "").trim();
-    if (/^\d{4}-\d{2}-\d{2}$/.test(t)) return t;
-    let m = t.match(/^(\d{2})[-/](\d{2})[-/](\d{4})$/);
-    if (m) return `${m[3]}-${m[2]}-${m[1]}`;
-    m = t.match(/^(\d{4})\/(\d{2})\/(\d{2})$/);
-    if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+    const t = String(raw || "").trim().split(/[T\s]/)[0];
+    const pad = (n) => String(Number(n)).padStart(2, "0");
+
+    let m = t.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
+    if (m) return `${m[1]}-${pad(m[2])}-${pad(m[3])}`;
+
+    m = t.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{2}|\d{4})$/);
+    if (m) {
+      const a = Number(m[1]), b = Number(m[2]);
+      const y = m[3].length === 2 ? String(2000 + Number(m[3])) : m[3];
+      if (b > 12 && a >= 1 && a <= 12) return `${y}-${pad(a)}-${pad(b)}`;
+      return `${y}-${pad(b)}-${pad(a)}`;
+    }
+
+    m = String(raw || "").trim().match(/^(\d{1,2})[-/\s]([A-Za-z]{3,9})[-/\s,](\d{2}|\d{4})$/);
+    if (m) {
+      const mo = BULK_MONTHS[m[2].slice(0, 3).toLowerCase()];
+      const y = m[3].length === 2 ? String(2000 + Number(m[3])) : m[3];
+      if (mo) return `${y}-${mo}-${pad(m[1])}`;
+    }
+
     return t;
   }
 
@@ -1184,6 +1212,13 @@ function deModule() {
         const val = cells[idx] ?? "";
         obj[key] = key === "date" ? normalizeBulkDate(val) : val;
       });
+      if (!isValidISODate(obj.date)) {
+        return {
+          rows: [],
+          headers: rawHeaders,
+          error: `Row ${rows.length + 1}: Invalid Date "${obj.date || ""}"`
+        };
+      }
       rows.push(obj);
     }
     return { rows, headers: rawHeaders, error: "" };
