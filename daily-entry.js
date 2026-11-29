@@ -1,11 +1,11 @@
 /****************************************************
  * HSE PERFORMANCE DASHBOARD
  * Daily Data Entry Module (Frontend)
- * Version: 2.0.0
+ * Version: 2.0.1
  *
  * Tabs:
  *   1. Daily HSE Data  -> daily.save
- *   2. Activities      -> activities.saveMulti (new)
+ *   2. Activities      -> activities.saveMulti
  *   3. Compliance      -> compliance.save
  *
  * Activities tab:
@@ -92,6 +92,18 @@ function deModule() {
     container.innerHTML = html;
   }
 
+  function animateTabSwap(el) {
+    if (el && typeof el.animate === "function") {
+      el.animate(
+        [
+          { opacity: 0.35, transform: "translateY(4px)" },
+          { opacity: 1, transform: "translateY(0)" }
+        ],
+        { duration: 160, easing: "ease-out" }
+      );
+    }
+  }
+
   /* =====================================================
      2. SHELL + TABS
   ===================================================== */
@@ -112,9 +124,9 @@ function deModule() {
           <p>Site: <strong>${escapeHTML(siteId)}</strong></p>
         </div>
         <div class="de-tabs">
-          <button class="de-tab active" data-tab="daily">Daily HSE</button>
-          <button class="de-tab" data-tab="activities">Activities</button>
-          <button class="de-tab" data-tab="compliance">Compliance</button>
+          <button class="de-tab ${activeTab === "daily" ? "active" : ""}" data-tab="daily">Daily HSE</button>
+          <button class="de-tab ${activeTab === "activities" ? "active" : ""}" data-tab="activities">Activities</button>
+          <button class="de-tab ${activeTab === "compliance" ? "active" : ""}" data-tab="compliance">Compliance</button>
         </div>
       </div>
       <div id="de-tab-content"></div>
@@ -122,6 +134,7 @@ function deModule() {
 
     document.querySelectorAll(".de-tab").forEach(btn => {
       btn.addEventListener("click", () => {
+        if (activeTab === btn.dataset.tab) return;
         activeTab = btn.dataset.tab;
         document.querySelectorAll(".de-tab").forEach(b =>
           b.classList.toggle("active", b.dataset.tab === activeTab)
@@ -184,6 +197,8 @@ function deModule() {
         <small>(Manpower × Working Hours — calculated on server)</small>
       </div>
     `;
+
+    animateTabSwap(c);
 
     const form = $("de-daily-form");
     const preview = $("de-manhours");
@@ -250,7 +265,110 @@ function deModule() {
      4. TAB 2 — ACTIVITIES (5 counts + training detail)
   ===================================================== */
 
-form.addEventListener("submit", submitActivities);
+  function buildTopicOptionsHTML(topics) {
+    if (!Array.isArray(topics)) {
+      return '<option value="">Loading training topics...</option>';
+    }
+    if (!topics.length) {
+      return '<option value="">No active training topics found</option>';
+    }
+    return [
+      '<option value="">-- Select Training Topic --</option>',
+      ...topics.map(t => {
+        const id = t.topicId || t.id || t.Topic_ID || "";
+        const name = t.topicName || t.name || t.Topic_Name || id;
+        return `<option value="${escapeHTML(id)}">${escapeHTML(name)}</option>`;
+      })
+    ].join("");
+  }
+
+  function renderActivitiesTab() {
+    const c = $("de-tab-content");
+    if (!c) return;
+
+    c.innerHTML = `
+      <form id="de-act-form" class="de-form">
+        <div class="de-form-grid">
+          <div class="sm-field"><label>Date *</label>
+            <input type="date" name="date" value="${todayISO()}" required></div>
+          <div class="sm-field"><label>Toolbox Talks (TBT)</label>
+            <input type="number" name="tbt" min="0" value="0"></div>
+          <div class="sm-field"><label>Safety Trainings</label>
+            <input type="number" name="trainings" id="de-act-trainings" min="0" value="0"></div>
+          <div class="sm-field"><label>Safety Inspections</label>
+            <input type="number" name="inspections" min="0" value="0"></div>
+          <div class="sm-field"><label>Safety Audits</label>
+            <input type="number" name="audits" min="0" value="0"></div>
+          <div class="sm-field"><label>Emergency Drills</label>
+            <input type="number" name="drills" min="0" value="0"></div>
+        </div>
+
+        <div id="de-training-section" class="de-training-section hidden">
+          <div class="de-section-title">Training Details</div>
+          <div class="de-form-grid">
+            <div class="sm-field de-field-wide">
+              <label>Training Topic *</label>
+              <select name="topicId" id="de-act-topic">
+                ${buildTopicOptionsHTML(trainingTopicsCache)}
+              </select>
+            </div>
+            <div class="sm-field"><label>Sessions *</label>
+              <input type="number" name="sessions" min="1" value="1"></div>
+            <div class="sm-field"><label>Participants *</label>
+              <input type="number" name="participants" min="1" value="1"></div>
+            <div class="sm-field"><label>Duration (minutes) *</label>
+              <input type="number" name="durationMinutes" min="1" value="60"></div>
+          </div>
+          <div class="de-calc-preview">
+            <strong>Training Hours:</strong> <span id="de-training-hours">1.00</span> hrs
+            <small>(Sessions × Participants × Duration ÷ 60)</small>
+          </div>
+        </div>
+
+        <div class="de-form-grid">
+          <div class="sm-field de-field-wide"><label>Remarks</label>
+            <textarea name="remarks" rows="2" maxlength="1000"></textarea></div>
+        </div>
+
+        <div id="de-act-msg" class="message"></div>
+        <div class="sm-form-actions">
+          <button type="submit" class="primary-button" id="de-act-submit">Save Activities</button>
+        </div>
+      </form>
+    `;
+
+    animateTabSwap(c);
+
+    const form = $("de-act-form");
+    const trainingSection = $("de-training-section");
+    const hoursEl = $("de-training-hours");
+
+    const syncTrainingUI = () => {
+      const fd = new FormData(form);
+      const trainingsCount = numberOrZero(fd.get("trainings"));
+      if (trainingSection) {
+        trainingSection.classList.toggle("hidden", trainingsCount <= 0);
+      }
+      const sessions = numberOrZero(fd.get("sessions"));
+      const participants = numberOrZero(fd.get("participants"));
+      const duration = numberOrZero(fd.get("durationMinutes"));
+      const hours = (sessions * participants * duration) / 60;
+      if (hoursEl) hoursEl.textContent = hours.toFixed(2);
+    };
+
+    form.addEventListener("input", syncTrainingUI);
+    syncTrainingUI();
+    form.addEventListener("submit", submitActivities);
+
+    if (trainingTopicsCache === null) {
+      preloadTrainingTopics().then((topics) => {
+        const select = $("de-act-topic");
+        if (!select) return;
+        const prev = select.value;
+        select.innerHTML = buildTopicOptionsHTML(topics);
+        if (prev) select.value = prev;
+      });
+    }
   }
 
   async function submitActivities(event) {
@@ -308,6 +426,8 @@ form.addEventListener("submit", submitActivities);
       if (dateInput) dateInput.value = todayISO();
       const ts = $("de-training-section");
       if (ts) ts.classList.add("hidden");
+      const hoursEl = $("de-training-hours");
+      if (hoursEl) hoursEl.textContent = "1.00";
 
       if (L) L.hide();
     } catch (error) {
@@ -349,6 +469,7 @@ form.addEventListener("submit", submitActivities);
       </form>
     `;
 
+    animateTabSwap(c);
     $("de-comp-form").addEventListener("submit", submitCompliance);
   }
 
