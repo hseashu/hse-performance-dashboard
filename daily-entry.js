@@ -1,19 +1,13 @@
 /****************************************************
  * HSE PERFORMANCE DASHBOARD
  * Daily Data Entry Module (Frontend)
- * Version: 2.0.1
+ * Version: 2.1.0
  *
  * Tabs:
- *   1. Daily HSE Data  -> daily.save
- *   2. Activities      -> activities.saveMulti
- *   3. Compliance      -> compliance.save
- *
- * Activities tab:
- *   - 5 count fields (TBT, Trainings, Inspections, Audits, Drills)
- *   - Training detail section (auto-shows when Trainings > 0)
- *     Topic dropdown (loaded from trainingTopics.list)
- *     Sessions, Participants, Duration (minutes)
- *     Live calculated Training Hours
+ *   1. Daily HSE Data  -> daily.save / daily.delete
+ *   2. Activities      -> activities.saveMulti / activities.update / activities.delete
+ *   3. Compliance      -> compliance.save / compliance.delete
+ * Date-wise list + Edit/Delete enabled for Admin & Site User.
  ****************************************************/
 
 function deModule() {
@@ -26,9 +20,26 @@ function deModule() {
   const { apiRequest, state, $, escapeHTML, showMessage } = H;
   const L = window.__hseLoader;
 
+  const ACT_FIELD_MAP = {
+    "Toolbox Talks Conducted": "tbt",
+    "Safety Trainings": "trainings",
+    "Safety Inspections": "inspections",
+    "Safety Audits": "audits",
+    "Emergency Drills": "drills"
+  };
+
   let activeTab = "daily";
   let trainingTopicsCache = null;
   let trainingTopicsPromise = null;
+
+  let entryCache = { siteId: "", daily: [], activities: [], compliance: [], loading: false, error: "" };
+  let entryLoadSeq = 0;
+  let monthFilter = "";
+
+  let editingDailyDate = "";
+  let editingAct = null;
+  let editingCompId = "";
+  let confirmDeleteKey = "";
 
   function preloadTrainingTopics() {
     if (trainingTopicsCache !== null) return Promise.resolve(trainingTopicsCache);
@@ -65,9 +76,13 @@ function deModule() {
     return `${y}-${m}-${day}`;
   }
 
+  function isAdmin() {
+    return (state.profile?.role || "").toLowerCase() === "admin";
+  }
+
   function currentSiteId() {
-    if (state.profile?.role?.toLowerCase() === "admin") {
-      return state.selectedSite || "";
+    if (isAdmin()) {
+      return state.selectedSite || (state.sites[0]?.siteId || state.sites[0]?.Site_ID || "");
     }
     return state.profile?.siteId || "";
   }
@@ -104,6 +119,80 @@ function deModule() {
     }
   }
 
+  function resetEditModes() {
+    editingDailyDate = "";
+    editingAct = null;
+    editingCompId = "";
+    confirmDeleteKey = "";
+  }
+
+  function filterByMonth(list) {
+    if (!monthFilter) return list;
+    return list.filter(item => String(item.date || "").startsWith(monthFilter));
+  }
+
+  function filterControlsHTML(prefix) {
+    return `
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <input type="month" id="${prefix}-month-filter" value="${escapeHTML(monthFilter)}"
+          style="padding:5px 8px;border:1px solid #cfd9e5;border-radius:6px;font-size:12px;">
+        ${monthFilter ? `<button type="button" class="btn-small" id="${prefix}-clear-filter">All Dates</button>` : ""}
+        <button type="button" class="btn-small" id="${prefix}-reload-list">Reload</button>
+      </div>
+    `;
+  }
+
+  function bindFilterControls(prefix, redrawFn) {
+    const siteId = currentSiteId();
+    $(`${prefix}-month-filter`)?.addEventListener("change", (e) => {
+      monthFilter = e.target.value || "";
+      confirmDeleteKey = "";
+      redrawFn();
+    });
+    $(`${prefix}-clear-filter`)?.addEventListener("click", () => {
+      monthFilter = "";
+      confirmDeleteKey = "";
+      redrawFn();
+    });
+    $(`${prefix}-reload-list`)?.addEventListener("click", () => loadEntryLists(siteId));
+  }
+
+  async function loadEntryLists(siteId) {
+    if (!siteId) return;
+    const seq = ++entryLoadSeq;
+    entryCache = { ...entryCache, siteId, loading: true, error: "" };
+    refreshActiveListOnly();
+
+    try {
+      const res = await apiRequest("dataEntry.list", { siteId });
+      if (seq !== entryLoadSeq || currentSiteId() !== siteId) return;
+      entryCache = {
+        siteId,
+        daily: Array.isArray(res.daily) ? res.daily : [],
+        activities: Array.isArray(res.activities) ? res.activities : [],
+        compliance: Array.isArray(res.compliance) ? res.compliance : [],
+        loading: false,
+        error: ""
+      };
+    } catch (err) {
+      if (seq !== entryLoadSeq) return;
+      console.error("dataEntry.list failed:", err);
+      entryCache = {
+        ...entryCache,
+        siteId,
+        loading: false,
+        error: err.message || "Failed to load records"
+      };
+    }
+    refreshActiveListOnly();
+  }
+
+  function refreshActiveListOnly() {
+    if (activeTab === "daily" && $("de-daily-list-wrap")) renderDailyList();
+    if (activeTab === "activities" && $("de-act-list-wrap")) renderActivitiesList();
+    if (activeTab === "compliance" && $("de-comp-list-wrap")) renderComplianceList();
+  }
+
   /* =====================================================
      2. SHELL + TABS
   ===================================================== */
@@ -116,12 +205,25 @@ function deModule() {
       );
       return;
     }
+    if (isAdmin() && !state.selectedSite) state.selectedSite = siteId;
+
+    const siteSelectorHTML = isAdmin()
+      ? `<select id="de-site-select" style="padding:5px 10px;border:1px solid #cfd9e5;border-radius:8px;font-size:13px;font-weight:600;color:#10243a;background:#fff;">
+          ${(state.sites || []).map(s => {
+            const id = s.siteId || s.Site_ID || s.id || "";
+            const name = s.siteName || s.Site_Name || s.name || id;
+            return `<option value="${escapeHTML(id)}" ${id === siteId ? "selected" : ""}>${escapeHTML(name)}</option>`;
+          }).join("")}
+        </select>`
+      : `<strong>${escapeHTML(siteId)}</strong>`;
+
+    resetEditModes();
 
     renderContainer(`
       <div class="de-header">
         <div>
           <h3>Daily Data Entry</h3>
-          <p>Site: <strong>${escapeHTML(siteId)}</strong></p>
+          <p style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">Site: ${siteSelectorHTML}</p>
         </div>
         <div class="de-tabs">
           <button class="de-tab ${activeTab === "daily" ? "active" : ""}" data-tab="daily">Daily HSE</button>
@@ -132,10 +234,20 @@ function deModule() {
       <div id="de-tab-content"></div>
     `);
 
+    $("de-site-select")?.addEventListener("change", (e) => {
+      state.selectedSite = e.target.value;
+      const topSel = $("site-selector");
+      if (topSel) topSel.value = state.selectedSite;
+      resetEditModes();
+      renderTabContent();
+      loadEntryLists(state.selectedSite);
+    });
+
     document.querySelectorAll(".de-tab").forEach(btn => {
       btn.addEventListener("click", () => {
         if (activeTab === btn.dataset.tab) return;
         activeTab = btn.dataset.tab;
+        confirmDeleteKey = "";
         document.querySelectorAll(".de-tab").forEach(b =>
           b.classList.toggle("active", b.dataset.tab === activeTab)
         );
@@ -145,6 +257,7 @@ function deModule() {
 
     renderTabContent();
     preloadTrainingTopics();
+    loadEntryLists(siteId);
   }
 
   function renderTabContent() {
@@ -163,6 +276,10 @@ function deModule() {
 
     c.innerHTML = `
       <form id="de-daily-form" class="de-form">
+        <div id="de-daily-edit-banner" class="de-hint hidden" style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+          <span id="de-daily-edit-text"></span>
+          <button type="button" class="btn-small" id="de-daily-cancel-edit">Cancel Edit</button>
+        </div>
         <div class="de-form-grid">
           <div class="sm-field"><label>Date *</label>
             <input type="date" name="date" value="${todayISO()}" required></div>
@@ -196,21 +313,159 @@ function deModule() {
         <strong>Daily Manhours:</strong> <span id="de-manhours">0</span>
         <small>(Manpower × Working Hours — calculated on server)</small>
       </div>
+      <div id="de-daily-list-wrap" style="margin-top:20px;"></div>
     `;
 
     animateTabSwap(c);
 
     const form = $("de-daily-form");
     const preview = $("de-manhours");
-    const update = () => {
+    const updatePreview = () => {
       const fd = new FormData(form);
       const m = numberOrZero(fd.get("Manpower"));
       const h = numberOrZero(fd.get("Working_Hours"));
       if (preview) preview.textContent = (m * h).toLocaleString();
     };
-    form.addEventListener("input", update);
-    update();
+    form.addEventListener("input", updatePreview);
+    updatePreview();
     form.addEventListener("submit", submitDaily);
+
+    $("de-daily-cancel-edit")?.addEventListener("click", clearDailyEdit);
+    renderDailyList();
+  }
+
+  function clearDailyEdit() {
+    editingDailyDate = "";
+    const form = $("de-daily-form");
+    if (form) {
+      form.reset();
+      const d = form.querySelector('input[name="date"]');
+      if (d) d.value = todayISO();
+      const wh = form.querySelector('input[name="Working_Hours"]');
+      if (wh) wh.value = "8";
+      form.dispatchEvent(new Event("input"));
+    }
+    const banner = $("de-daily-edit-banner");
+    if (banner) banner.classList.add("hidden");
+    const btn = $("de-daily-submit");
+    if (btn) btn.textContent = "Save Daily Record";
+  }
+
+  function renderDailyList() {
+    const wrap = $("de-daily-list-wrap");
+    if (!wrap) return;
+    if (entryCache.loading) {
+      wrap.innerHTML = `<div class="panel"><p style="color:#667085;">Loading daily records...</p></div>`;
+      return;
+    }
+    if (entryCache.error) {
+      wrap.innerHTML = `<div class="panel"><p class="message error">${escapeHTML(entryCache.error)}</p></div>`;
+      return;
+    }
+
+    const list = filterByMonth(entryCache.daily || []);
+    wrap.innerHTML = `
+      <div class="panel">
+        <div class="panel-header" style="margin-bottom:10px;flex-wrap:wrap;">
+          <div>
+            <h3>Daily HSE Entries (Date-wise)</h3>
+            <p>${list.length} record(s)</p>
+          </div>
+          ${filterControlsHTML("de-daily")}
+        </div>
+        ${list.length ? `
+          <div class="table-container">
+            <table>
+              <thead>
+                <tr>
+                  <th>Date</th><th>Fat.</th><th>LTI</th><th>MTC</th><th>FAC</th>
+                  <th>NM</th><th>UA/UC</th><th>Manpower</th><th>Manhours</th><th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${list.map(r => {
+                  const delKey = "daily:" + r.recordId;
+                  return `
+                    <tr>
+                      <td>${escapeHTML(r.date)}</td>
+                      <td>${r.Fatality}</td>
+                      <td>${r.LTI}</td>
+                      <td>${r.MTC}</td>
+                      <td>${r.FAC}</td>
+                      <td>${r.Near_Miss}</td>
+                      <td>${r.Unsafe_Acts + r.Unsafe_Conditions}</td>
+                      <td>${r.Manpower} (${r.Working_Hours}h)</td>
+                      <td>${Number(r.Daily_Manhours || 0).toLocaleString()}</td>
+                      <td class="actions-cell">
+                        <button type="button" class="btn-small" data-d-edit="${escapeHTML(r.recordId)}">Edit</button>
+                        <button type="button" class="btn-small btn-deactivate" data-d-del="${escapeHTML(r.recordId)}">
+                          ${confirmDeleteKey === delKey ? "Confirm?" : "Delete"}
+                        </button>
+                      </td>
+                    </tr>
+                  `;
+                }).join("")}
+              </tbody>
+            </table>
+          </div>
+        ` : '<p style="color:#667085;padding:8px 0;">No daily HSE entries found.</p>'}
+      </div>
+    `;
+
+    bindFilterControls("de-daily", renderDailyList);
+
+    wrap.querySelectorAll("[data-d-edit]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const rec = (entryCache.daily || []).find(x => x.recordId === btn.dataset.dEdit);
+        const form = $("de-daily-form");
+        if (!rec || !form) return;
+        editingDailyDate = rec.date;
+        form.querySelector('input[name="date"]').value = rec.date;
+        ["Fatality", "LTI", "MTC", "FAC", "Near_Miss", "Unsafe_Acts", "Unsafe_Conditions", "Manpower", "Working_Hours"].forEach(k => {
+          const el = form.querySelector(`input[name="${k}"]`);
+          if (el) el.value = rec[k] ?? 0;
+        });
+        const rem = form.querySelector('textarea[name="Remarks"]');
+        if (rem) rem.value = rec.Remarks || "";
+        form.dispatchEvent(new Event("input"));
+
+        const banner = $("de-daily-edit-banner");
+        const txt = $("de-daily-edit-text");
+        if (banner && txt) {
+          txt.textContent = `Editing Daily HSE record for ${rec.date}`;
+          banner.classList.remove("hidden");
+        }
+        const sub = $("de-daily-submit");
+        if (sub) sub.textContent = "Update Daily Record";
+        setMsg("de-daily-msg", "", "");
+        form.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+    });
+
+    wrap.querySelectorAll("[data-d-del]").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        const id = btn.dataset.dDel;
+        const key = "daily:" + id;
+        if (confirmDeleteKey !== key) {
+          confirmDeleteKey = key;
+          renderDailyList();
+          return;
+        }
+        const siteId = currentSiteId();
+        if (L) L.show("Deleting daily record...");
+        try {
+          await apiRequest("daily.delete", { siteId, recordId: id });
+          confirmDeleteKey = "";
+          showMessage("Daily record deleted.", "success");
+          if (editingDailyDate) clearDailyEdit();
+          await loadEntryLists(siteId);
+        } catch (err) {
+          showMessage("Delete failed: " + (err.message || "Error"), "error");
+        } finally {
+          if (L) L.hide();
+        }
+      });
+    });
   }
 
   async function submitDaily(event) {
@@ -248,10 +503,12 @@ function deModule() {
     if (L) L.buttonBusy(btn, true, "Saving...");
 
     try {
-      await apiRequest("daily.save", { siteId, date, data });
-      setMsg("de-daily-msg", "Daily record saved successfully.", "success");
-      showMessage("Daily record saved.", "success");
+      const res = await apiRequest("daily.save", { siteId, date, data });
+      setMsg("de-daily-msg", res.message || "Daily record saved successfully.", "success");
+      showMessage(res.message || "Daily record saved.", "success");
+      clearDailyEdit();
       if (L) L.hide();
+      await loadEntryLists(siteId);
     } catch (error) {
       console.error("daily.save failed:", error);
       setMsg("de-daily-msg", "Save failed: " + (error.message || "Unknown"), "error");
@@ -266,12 +523,8 @@ function deModule() {
   ===================================================== */
 
   function buildTopicOptionsHTML(topics) {
-    if (!Array.isArray(topics)) {
-      return '<option value="">Loading training topics...</option>';
-    }
-    if (!topics.length) {
-      return '<option value="">No active training topics found</option>';
-    }
+    if (!Array.isArray(topics)) return '<option value="">Loading training topics...</option>';
+    if (!topics.length) return '<option value="">No active training topics found</option>';
     return [
       '<option value="">-- Select Training Topic --</option>',
       ...topics.map(t => {
@@ -282,12 +535,29 @@ function deModule() {
     ].join("");
   }
 
+  function parseTrainingRemarks(raw) {
+    const text = String(raw || "");
+    const m = text.match(/^Topic:\s*(.*?)\s*\|\s*Sessions:\s*(\d+)\s*\|\s*Participants:\s*(\d+)\s*\|\s*Duration:\s*(\d+(?:\.\d+)?)\s*min(?:\s*\|\s*([\s\S]*))?$/i);
+    if (!m) return { topicName: "", sessions: 1, participants: 1, durationMinutes: 60, remarks: text };
+    return {
+      topicName: m[1].trim(),
+      sessions: Number(m[2]) || 1,
+      participants: Number(m[3]) || 1,
+      durationMinutes: Number(m[4]) || 60,
+      remarks: (m[5] || "").trim()
+    };
+  }
+
   function renderActivitiesTab() {
     const c = $("de-tab-content");
     if (!c) return;
 
     c.innerHTML = `
       <form id="de-act-form" class="de-form">
+        <div id="de-act-edit-banner" class="de-hint hidden" style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+          <span id="de-act-edit-text"></span>
+          <button type="button" class="btn-small" id="de-act-cancel-edit">Cancel Edit</button>
+        </div>
         <div class="de-form-grid">
           <div class="sm-field"><label>Date *</label>
             <input type="date" name="date" value="${todayISO()}" required></div>
@@ -335,6 +605,7 @@ function deModule() {
           <button type="submit" class="primary-button" id="de-act-submit">Save Activities</button>
         </div>
       </form>
+      <div id="de-act-list-wrap" style="margin-top:20px;"></div>
     `;
 
     animateTabSwap(c);
@@ -345,20 +616,19 @@ function deModule() {
 
     const syncTrainingUI = () => {
       const fd = new FormData(form);
-      const trainingsCount = numberOrZero(fd.get("trainings"));
-      if (trainingSection) {
-        trainingSection.classList.toggle("hidden", trainingsCount <= 0);
-      }
+      const tInput = form.querySelector('input[name="trainings"]');
+      const trainingsCount = tInput && tInput.disabled ? 0 : numberOrZero(fd.get("trainings"));
+      if (trainingSection) trainingSection.classList.toggle("hidden", trainingsCount <= 0);
       const sessions = numberOrZero(fd.get("sessions"));
       const participants = numberOrZero(fd.get("participants"));
       const duration = numberOrZero(fd.get("durationMinutes"));
-      const hours = (sessions * participants * duration) / 60;
-      if (hoursEl) hoursEl.textContent = hours.toFixed(2);
+      if (hoursEl) hoursEl.textContent = ((sessions * participants * duration) / 60).toFixed(2);
     };
 
     form.addEventListener("input", syncTrainingUI);
     syncTrainingUI();
     form.addEventListener("submit", submitActivities);
+    $("de-act-cancel-edit")?.addEventListener("click", clearActivitiesEdit);
 
     if (trainingTopicsCache === null) {
       preloadTrainingTopics().then((topics) => {
@@ -369,6 +639,163 @@ function deModule() {
         if (prev) select.value = prev;
       });
     }
+
+    renderActivitiesList();
+  }
+
+  function clearActivitiesEdit() {
+    editingAct = null;
+    const form = $("de-act-form");
+    if (form) {
+      ["tbt", "trainings", "inspections", "audits", "drills"].forEach(name => {
+        const el = form.querySelector(`input[name="${name}"]`);
+        if (el) el.disabled = false;
+      });
+      form.reset();
+      const d = form.querySelector('input[name="date"]');
+      if (d) d.value = todayISO();
+      form.dispatchEvent(new Event("input"));
+    }
+    $("de-act-edit-banner")?.classList.add("hidden");
+    const btn = $("de-act-submit");
+    if (btn) btn.textContent = "Save Activities";
+  }
+
+  function renderActivitiesList() {
+    const wrap = $("de-act-list-wrap");
+    if (!wrap) return;
+    if (entryCache.loading) {
+      wrap.innerHTML = `<div class="panel"><p style="color:#667085;">Loading activity records...</p></div>`;
+      return;
+    }
+    if (entryCache.error) {
+      wrap.innerHTML = `<div class="panel"><p class="message error">${escapeHTML(entryCache.error)}</p></div>`;
+      return;
+    }
+
+    const list = filterByMonth(entryCache.activities || []);
+    wrap.innerHTML = `
+      <div class="panel">
+        <div class="panel-header" style="margin-bottom:10px;flex-wrap:wrap;">
+          <div>
+            <h3>Activity Entries (Date-wise)</h3>
+            <p>${list.length} record(s)</p>
+          </div>
+          ${filterControlsHTML("de-act")}
+        </div>
+        ${list.length ? `
+          <div class="table-container">
+            <table>
+              <thead>
+                <tr>
+                  <th>Date</th><th>Activity Type</th><th>Count</th><th>Training Hrs</th><th>Remarks</th><th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${list.map(r => {
+                  const delKey = "act:" + r.recordId;
+                  return `
+                    <tr>
+                      <td>${escapeHTML(r.date)}</td>
+                      <td>${escapeHTML(r.activityType)}</td>
+                      <td>${r.count}</td>
+                      <td>${r.trainingHours ? r.trainingHours : "—"}</td>
+                      <td style="max-width:240px;white-space:normal;">${escapeHTML(r.remarks || "—")}</td>
+                      <td class="actions-cell">
+                        <button type="button" class="btn-small" data-a-edit="${escapeHTML(r.recordId)}">Edit</button>
+                        <button type="button" class="btn-small btn-deactivate" data-a-del="${escapeHTML(r.recordId)}">
+                          ${confirmDeleteKey === delKey ? "Confirm?" : "Delete"}
+                        </button>
+                      </td>
+                    </tr>
+                  `;
+                }).join("")}
+              </tbody>
+            </table>
+          </div>
+        ` : '<p style="color:#667085;padding:8px 0;">No activity entries found.</p>'}
+      </div>
+    `;
+
+    bindFilterControls("de-act", renderActivitiesList);
+
+    wrap.querySelectorAll("[data-a-edit]").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        const rec = (entryCache.activities || []).find(x => x.recordId === btn.dataset.aEdit);
+        const form = $("de-act-form");
+        if (!rec || !form) return;
+        const fieldName = ACT_FIELD_MAP[rec.activityType];
+        if (!fieldName) return showMessage("Unsupported activity type.", "error");
+
+        editingAct = { recordId: rec.recordId, activityType: rec.activityType };
+        form.querySelector('input[name="date"]').value = rec.date;
+
+        Object.values(ACT_FIELD_MAP).forEach(fname => {
+          const el = form.querySelector(`input[name="${fname}"]`);
+          if (!el) return;
+          el.value = fname === fieldName ? rec.count : 0;
+          el.disabled = fname !== fieldName;
+        });
+
+        const remEl = form.querySelector('textarea[name="remarks"]');
+        if (rec.activityType === "Safety Trainings") {
+          const parsed = parseTrainingRemarks(rec.remarks);
+          form.querySelector('input[name="sessions"]').value = parsed.sessions;
+          form.querySelector('input[name="participants"]').value = parsed.participants;
+          form.querySelector('input[name="durationMinutes"]').value = parsed.durationMinutes;
+          if (remEl) remEl.value = parsed.remarks;
+
+          const topics = trainingTopicsCache || await preloadTrainingTopics();
+          const select = $("de-act-topic");
+          if (select) {
+            select.innerHTML = buildTopicOptionsHTML(topics);
+            const matched = topics.find(t =>
+              String(t.topicName || t.name || t.Topic_Name || "").trim().toLowerCase() === parsed.topicName.toLowerCase()
+            );
+            if (matched) select.value = matched.topicId || matched.id || matched.Topic_ID || "";
+          }
+        } else if (remEl) {
+          remEl.value = rec.remarks || "";
+        }
+
+        form.dispatchEvent(new Event("input"));
+        const banner = $("de-act-edit-banner");
+        const txt = $("de-act-edit-text");
+        if (banner && txt) {
+          txt.textContent = `Editing ${rec.activityType} (${rec.date})`;
+          banner.classList.remove("hidden");
+        }
+        const sub = $("de-act-submit");
+        if (sub) sub.textContent = "Update Activity";
+        setMsg("de-act-msg", "", "");
+        form.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+    });
+
+    wrap.querySelectorAll("[data-a-del]").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        const id = btn.dataset.aDel;
+        const key = "act:" + id;
+        if (confirmDeleteKey !== key) {
+          confirmDeleteKey = key;
+          renderActivitiesList();
+          return;
+        }
+        const siteId = currentSiteId();
+        if (L) L.show("Deleting activity...");
+        try {
+          await apiRequest("activities.delete", { siteId, recordId: id });
+          confirmDeleteKey = "";
+          showMessage("Activity deleted.", "success");
+          if (editingAct && editingAct.recordId === id) clearActivitiesEdit();
+          await loadEntryLists(siteId);
+        } catch (err) {
+          showMessage("Delete failed: " + (err.message || "Error"), "error");
+        } finally {
+          if (L) L.hide();
+        }
+      });
+    });
   }
 
   async function submitActivities(event) {
@@ -384,13 +811,52 @@ function deModule() {
       return setMsg("de-act-msg", "Please select a valid date.", "error");
     }
 
+    const remarks = String(fd.get("remarks") || "").trim();
+
+    if (editingAct) {
+      const fieldName = ACT_FIELD_MAP[editingAct.activityType];
+      const count = numberOrZero(form.querySelector(`input[name="${fieldName}"]`)?.value);
+      if (count < 1) return setMsg("de-act-msg", "Count must be at least 1.", "error");
+
+      const updateData = { activityType: editingAct.activityType, count, remarks };
+      if (editingAct.activityType === "Safety Trainings") {
+        const topicId = String(fd.get("topicId") || "").trim();
+        const sessions = numberOrZero(fd.get("sessions"));
+        const participants = numberOrZero(fd.get("participants"));
+        const durationMinutes = numberOrZero(fd.get("durationMinutes"));
+        if (!topicId) return setMsg("de-act-msg", "Training Topic is required.", "error");
+        if (sessions < 1) return setMsg("de-act-msg", "Sessions must be at least 1.", "error");
+        if (participants < 1) return setMsg("de-act-msg", "Participants must be at least 1.", "error");
+        if (durationMinutes < 1) return setMsg("de-act-msg", "Duration must be at least 1 minute.", "error");
+        updateData.trainingDetail = { topicId, sessions, participants, durationMinutes };
+      }
+
+      setMsg("de-act-msg", "", "");
+      if (L) L.show("Updating activity...");
+      if (L) L.buttonBusy(btn, true, "Updating...");
+      try {
+        await apiRequest("activities.update", { siteId, recordId: editingAct.recordId, date, data: updateData });
+        setMsg("de-act-msg", "Activity updated successfully.", "success");
+        showMessage("Activity updated.", "success");
+        clearActivitiesEdit();
+        if (L) L.hide();
+        await loadEntryLists(siteId);
+      } catch (error) {
+        setMsg("de-act-msg", "Update failed: " + (error.message || "Unknown"), "error");
+      } finally {
+        if (L) L.buttonBusy(btn, false);
+        if (L) L.hide();
+      }
+      return;
+    }
+
     const data = {
       tbt: numberOrZero(fd.get("tbt")),
       trainings: numberOrZero(fd.get("trainings")),
       inspections: numberOrZero(fd.get("inspections")),
       audits: numberOrZero(fd.get("audits")),
       drills: numberOrZero(fd.get("drills")),
-      remarks: String(fd.get("remarks") || "").trim()
+      remarks
     };
 
     if (data.tbt + data.trainings + data.inspections + data.audits + data.drills === 0) {
@@ -421,15 +887,9 @@ function deModule() {
       setMsg("de-act-msg", "Activities saved." + hoursText, "success");
       showMessage("Activities saved.", "success");
 
-      form.reset();
-      const dateInput = form.querySelector('input[name="date"]');
-      if (dateInput) dateInput.value = todayISO();
-      const ts = $("de-training-section");
-      if (ts) ts.classList.add("hidden");
-      const hoursEl = $("de-training-hours");
-      if (hoursEl) hoursEl.textContent = "1.00";
-
+      clearActivitiesEdit();
       if (L) L.hide();
+      await loadEntryLists(siteId);
     } catch (error) {
       console.error("activities.saveMulti failed:", error);
       setMsg("de-act-msg", "Save failed: " + (error.message || "Unknown"), "error");
@@ -449,6 +909,10 @@ function deModule() {
 
     c.innerHTML = `
       <form id="de-comp-form" class="de-form">
+        <div id="de-comp-edit-banner" class="de-hint hidden" style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+          <span id="de-comp-edit-text"></span>
+          <button type="button" class="btn-small" id="de-comp-cancel-edit">Cancel Edit</button>
+        </div>
         <div class="de-form-grid">
           <div class="sm-field"><label>Date *</label>
             <input type="date" name="date" value="${todayISO()}" required></div>
@@ -467,10 +931,131 @@ function deModule() {
           </button>
         </div>
       </form>
+      <div id="de-comp-list-wrap" style="margin-top:20px;"></div>
     `;
 
     animateTabSwap(c);
     $("de-comp-form").addEventListener("submit", submitCompliance);
+    $("de-comp-cancel-edit")?.addEventListener("click", clearComplianceEdit);
+    renderComplianceList();
+  }
+
+  function clearComplianceEdit() {
+    editingCompId = "";
+    const form = $("de-comp-form");
+    if (form) {
+      form.reset();
+      const d = form.querySelector('input[name="date"]');
+      if (d) d.value = todayISO();
+    }
+    $("de-comp-edit-banner")?.classList.add("hidden");
+    const btn = $("de-comp-submit");
+    if (btn) btn.textContent = "Save Compliance Record";
+  }
+
+  function renderComplianceList() {
+    const wrap = $("de-comp-list-wrap");
+    if (!wrap) return;
+    if (entryCache.loading) {
+      wrap.innerHTML = `<div class="panel"><p style="color:#667085;">Loading compliance records...</p></div>`;
+      return;
+    }
+    if (entryCache.error) {
+      wrap.innerHTML = `<div class="panel"><p class="message error">${escapeHTML(entryCache.error)}</p></div>`;
+      return;
+    }
+
+    const list = filterByMonth(entryCache.compliance || []);
+    wrap.innerHTML = `
+      <div class="panel">
+        <div class="panel-header" style="margin-bottom:10px;flex-wrap:wrap;">
+          <div>
+            <h3>Compliance Entries (Date-wise)</h3>
+            <p>${list.length} record(s)</p>
+          </div>
+          ${filterControlsHTML("de-comp")}
+        </div>
+        ${list.length ? `
+          <div class="table-container">
+            <table>
+              <thead>
+                <tr>
+                  <th>Date</th><th>Observations Closed</th><th>Remarks</th><th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${list.map(r => {
+                  const delKey = "comp:" + r.recordId;
+                  return `
+                    <tr>
+                      <td>${escapeHTML(r.date)}</td>
+                      <td>${r.observationsClosed}</td>
+                      <td style="max-width:260px;white-space:normal;">${escapeHTML(r.remarks || "—")}</td>
+                      <td class="actions-cell">
+                        <button type="button" class="btn-small" data-c-edit="${escapeHTML(r.recordId)}">Edit</button>
+                        <button type="button" class="btn-small btn-deactivate" data-c-del="${escapeHTML(r.recordId)}">
+                          ${confirmDeleteKey === delKey ? "Confirm?" : "Delete"}
+                        </button>
+                      </td>
+                    </tr>
+                  `;
+                }).join("")}
+              </tbody>
+            </table>
+          </div>
+        ` : '<p style="color:#667085;padding:8px 0;">No compliance entries found.</p>'}
+      </div>
+    `;
+
+    bindFilterControls("de-comp", renderComplianceList);
+
+    wrap.querySelectorAll("[data-c-edit]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const rec = (entryCache.compliance || []).find(x => x.recordId === btn.dataset.cEdit);
+        const form = $("de-comp-form");
+        if (!rec || !form) return;
+        editingCompId = rec.recordId;
+        form.querySelector('input[name="date"]').value = rec.date;
+        form.querySelector('input[name="observationsClosed"]').value = rec.observationsClosed ?? 0;
+        form.querySelector('textarea[name="remarks"]').value = rec.remarks || "";
+
+        const banner = $("de-comp-edit-banner");
+        const txt = $("de-comp-edit-text");
+        if (banner && txt) {
+          txt.textContent = `Editing Compliance record (${rec.date})`;
+          banner.classList.remove("hidden");
+        }
+        const sub = $("de-comp-submit");
+        if (sub) sub.textContent = "Update Compliance Record";
+        setMsg("de-comp-msg", "", "");
+        form.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+    });
+
+    wrap.querySelectorAll("[data-c-del]").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        const id = btn.dataset.cDel;
+        const key = "comp:" + id;
+        if (confirmDeleteKey !== key) {
+          confirmDeleteKey = key;
+          renderComplianceList();
+          return;
+        }
+        const siteId = currentSiteId();
+        if (L) L.show("Deleting compliance record...");
+        try {
+          await apiRequest("compliance.delete", { siteId, recordId: id });
+          confirmDeleteKey = "";
+          showMessage("Compliance record deleted.", "success");
+          if (editingCompId === id) clearComplianceEdit();
+          await loadEntryLists(siteId);
+        } catch (err) {
+          showMessage("Delete failed: " + (err.message || "Error"), "error");
+        } finally {
+          if (L) L.hide();
+        }
+      });
+    });
   }
 
   async function submitCompliance(event) {
@@ -494,35 +1079,23 @@ function deModule() {
     if (L) L.buttonBusy(btn, true, "Saving...");
 
     try {
-      await apiRequest("compliance.save", {
-        siteId, date, data: { observationsClosed, remarks }
+      const res = await apiRequest("compliance.save", {
+        siteId,
+        recordId: editingCompId || undefined,
+        date,
+        data: { observationsClosed, remarks }
       });
-      setMsg("de-comp-msg", "Compliance record saved successfully.", "success");
-      showMessage("Compliance record saved.", "success");
-      form.reset();
-      const dateInput = form.querySelector('input[name="date"]');
-      if (dateInput) dateInput.value = todayISO();
+      setMsg("de-comp-msg", res.message || "Compliance record saved successfully.", "success");
+      showMessage(res.message || "Compliance record saved.", "success");
+      clearComplianceEdit();
       if (L) L.hide();
+      await loadEntryLists(siteId);
     } catch (error) {
       console.error("compliance.save failed:", error);
       setMsg("de-comp-msg", "Save failed: " + (error.message || "Unknown"), "error");
     } finally {
       if (L) L.buttonBusy(btn, false);
       if (L) L.hide();
-    }
-  }
-
-  /* =====================================================
-     6. DASHBOARD REFRESH
-  ===================================================== */
-
-  async function refreshDashboard() {
-    try {
-      if (typeof window.__hseReloadDashboard === "function") {
-        await window.__hseReloadDashboard();
-      }
-    } catch (error) {
-      console.warn("Dashboard refresh skipped:", error);
     }
   }
 
