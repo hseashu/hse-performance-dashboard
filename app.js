@@ -908,6 +908,14 @@ function navigateTo(page) {
           '<p class="message error">User management module not loaded.</p>';
       }
     }
+  if (page === "recognition") {
+      if (window.__hseRecognition) {
+        window.__hseRecognition().render();
+      } else {
+        $("other-page-content").innerHTML =
+          '<p class="message error">Safety recognition module not loaded.</p>';
+      }
+    }
     if (page === "settings") {
       if (window.__hseDashboardSettings) {
         window.__hseDashboardSettings().render();
