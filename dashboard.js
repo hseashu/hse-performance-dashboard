@@ -21,8 +21,11 @@ function dashModule() {
 
 let dashSettings = {};
   let brandLogos = { left: null, right: null };
+  let assetHashes = { left: "", right: "", key_message: "" };
+  let recPhotoCache = {};
   let assetsLoaded = false;
   let assetsPromise = null;
+  let isRefreshing = false;
   let fsListenerBound = false;
 
   function ensureFullscreenListener() {
@@ -46,36 +49,127 @@ let dashSettings = {};
     }
   }
 
-  // Fetch settings and logos in parallel before render
-  async function loadAssets(force = false) {
-    if (assetsLoaded && !force) return;
-    if (assetsPromise && !force) return assetsPromise;
+  function currentUid(explicitUid) {
+    return explicitUid || state.profile?.uid || state.user?.uid || "";
+  }
+
+  async function loadAssetsFromCache(uid) {
+    const C = window.__hseCache;
+    if (!C || !uid) return false;
+
+    const [cachedSet, leftImg, rightImg, kmImg] = await Promise.all([
+      C.getSettings(uid),
+      C.getImage(uid, "left"),
+      C.getImage(uid, "right"),
+      C.getImage(uid, "key_message")
+    ]);
+
+    if (!cachedSet || !cachedSet.settings) return false;
+
+    const cloned = JSON.parse(JSON.stringify(cachedSet.settings));
+    if (kmImg && kmImg.dataUrl) {
+      cloned.key_message = cloned.key_message || {};
+      cloned.key_message.image = kmImg.dataUrl;
+      assetHashes.key_message = kmImg.hash || cloned.key_message.imageHash || "";
+    } else {
+      assetHashes.key_message = "";
+    }
+
+    dashSettings = cloned;
+    brandLogos = {
+      left: leftImg && leftImg.dataUrl ? leftImg : null,
+      right: rightImg && rightImg.dataUrl ? rightImg : null
+    };
+    assetHashes.left = leftImg?.hash || "";
+    assetHashes.right = rightImg?.hash || "";
+    assetsLoaded = true;
+    return true;
+  }
+
+  async function refreshAssets(explicitUid) {
+    const uid = currentUid(explicitUid);
+    const C = window.__hseCache;
+
+    if (C && uid && !assetsLoaded) {
+      await loadAssetsFromCache(uid);
+    }
+
+    if (assetsPromise) return assetsPromise;
 
     assetsPromise = (async () => {
+      const settingsPayload = assetHashes.key_message
+        ? { knownHashes: { key_message: assetHashes.key_message } }
+        : {};
+      const brandingPayload = (assetHashes.left || assetHashes.right)
+        ? { knownHashes: { left: assetHashes.left, right: assetHashes.right } }
+        : {};
+
       const [settingsRes, brandingRes] = await Promise.allSettled([
-        apiRequest("settings.get"),
-        apiRequest("branding.get")
+        apiRequest("settings.get", settingsPayload),
+        apiRequest("branding.get", brandingPayload)
       ]);
 
       let anyOk = false;
 
       if (settingsRes.status === "fulfilled") {
-        dashSettings = settingsRes.value?.settings || {};
         anyOk = true;
+        const incoming = settingsRes.value?.settings || {};
+        const prevKmImg = dashSettings.key_message?.image || "";
+        const nextKm = incoming.key_message || {};
+
+        if (nextKm.imageUnchanged && prevKmImg) {
+          nextKm.image = prevKmImg;
+          assetHashes.key_message = nextKm.imageHash || assetHashes.key_message;
+        } else if (nextKm.image) {
+          assetHashes.key_message = nextKm.imageHash || "";
+          if (C && uid) {
+            await C.setImage(uid, "key_message", {
+              dataUrl: nextKm.image,
+              hash: assetHashes.key_message
+            });
+          }
+        } else {
+          assetHashes.key_message = "";
+          if (C && uid) await C.deleteImage(uid, "key_message");
+        }
+
+        incoming.key_message = nextKm;
+        dashSettings = incoming;
+
+        if (C && uid) {
+          const toStore = JSON.parse(JSON.stringify(incoming));
+          if (toStore.key_message) delete toStore.key_message.image;
+          await C.setSettings(uid, toStore);
+        }
       } else {
         console.warn("Settings load failed", settingsRes.reason);
       }
 
       if (brandingRes.status === "fulfilled") {
-        brandLogos = brandingRes.value?.data || { left: null, right: null };
         anyOk = true;
+        const bData = brandingRes.value?.data || { left: null, right: null };
+
+        for (const pos of ["left", "right"]) {
+          const item = bData[pos];
+          if (!item) {
+            brandLogos[pos] = null;
+            assetHashes[pos] = "";
+            if (C && uid) await C.deleteImage(uid, pos);
+          } else if (item.unchanged) {
+            assetHashes[pos] = item.hash || assetHashes[pos];
+          } else if (item.dataUrl) {
+            brandLogos[pos] = item;
+            assetHashes[pos] = item.hash || "";
+            if (C && uid) {
+              await C.setImage(uid, pos, item);
+            }
+          }
+        }
       } else {
         console.warn("Branding load failed", brandingRes.reason);
       }
 
-      if (anyOk) {
-        assetsLoaded = true;
-      }
+      if (anyOk) assetsLoaded = true;
     })();
 
     try {
@@ -85,12 +179,18 @@ let dashSettings = {};
     }
   }
 
-  async function render(data) {
+  async function ensureAssetsReady(uid) {
+    if (assetsLoaded) return;
+    const hit = await loadAssetsFromCache(uid);
+    if (hit) return;
+    await refreshAssets(uid);
+  }
+
+async function render(data, options = {}) {
     if (!data) return renderEmpty();
 
-    if (!assetsLoaded) {
-      await loadAssets();
-    }
+    const uid = currentUid(options.uid);
+    await ensureAssetsReady(uid);
 
     const m = data.monthly || {};
     const o = data.overall || {};
@@ -148,10 +248,13 @@ let dashSettings = {};
             <p>Project: ${escapeHTML(siteName)} | Month: ${escapeHTML(monthStr)}</p>
           </div>
 
-          <div class="hb-header-side right-side">
-            <div style="display:flex; align-items:center; gap:10px; margin-right:10px;">
-              <span class="hb-date" style="font-size:12px; font-weight:700; opacity:0.9;">Updated: ${escapeHTML(data.latestDataDateDisplay || "No data available")}</span>
-              <button class="hb-fs-btn" id="hb-fullscreen-btn">
+         <div class="hb-header-side right-side">
+            <div style="display:flex; align-items:center; gap:8px; margin-right:10px;">
+              <span class="hb-date" style="font-size:12px; font-weight:700; opacity:0.9;" title="${options.fromCache ? 'Showing saved snapshot. Click Refresh for latest data.' : 'Latest refreshed data'}">${options.fromCache ? 'Saved Snapshot • ' : ''}Updated: ${escapeHTML(data.latestDataDateDisplay || "No data available")}</span>
+              <button type="button" class="hb-refresh-btn" id="hb-refresh-btn" title="Refresh dashboard data" aria-label="Refresh dashboard">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+              </button>
+              <button type="button" class="hb-fs-btn" id="hb-fullscreen-btn" title="Toggle fullscreen" aria-label="Toggle fullscreen">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
               </button>
             </div>
@@ -324,6 +427,32 @@ let dashSettings = {};
 
     const fsBtn = $("hb-fullscreen-btn");
     if (fsBtn) fsBtn.addEventListener("click", toggleFullscreen);
+
+    const refreshBtn = $("hb-refresh-btn");
+    if (refreshBtn) {
+      refreshBtn.addEventListener("click", async () => {
+        if (isRefreshing) return;
+        isRefreshing = true;
+        refreshBtn.disabled = true;
+        refreshBtn.classList.add("is-spinning");
+
+        try {
+          if (typeof window.__hseReloadDashboard === "function") {
+            const res = await window.__hseReloadDashboard({ forceRefresh: true });
+            if (res && res.ok) {
+              showMessage("Dashboard refreshed.", "success");
+            }
+          }
+        } finally {
+          isRefreshing = false;
+          const currentBtn = $("hb-refresh-btn");
+          if (currentBtn) {
+            currentBtn.disabled = false;
+            currentBtn.classList.remove("is-spinning");
+          }
+        }
+      });
+    }
   }
 
   function renderEmpty() {
@@ -331,14 +460,17 @@ let dashSettings = {};
     if (board) board.innerHTML = `<p style="padding:20px;text-align:center;">No dashboard data available. Please select a site.</p>`;
   }
 
-  function reset() {
+function reset() {
     dashSettings = {};
     brandLogos = { left: null, right: null };
+    assetHashes = { left: "", right: "", key_message: "" };
+    recPhotoCache = {};
     assetsLoaded = false;
     assetsPromise = null;
+    isRefreshing = false;
   }
 
-  return { render, renderEmpty, reset };
+  return { render, renderEmpty, refreshAssets, reset };
 }
 
 window.__hseDashboard = dashModule;
