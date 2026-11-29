@@ -423,12 +423,18 @@ async function loadDashboard(options = {}) {
   const forceRefresh = options && options.forceRefresh === true;
   const reqId = ++dashboardRequestSeq;
   const targetSite = state.selectedSite;
+  const targetMonth = state.selectedMonth || currentMonth();
+  const cacheKey = `${targetSite}::${targetMonth}`;
   const uid = state.profile?.uid || state.user?.uid || "";
   const dash = getDashboardInstance();
 
   if (!forceRefresh && uid && window.__hseCache) {
-    const cached = await window.__hseCache.getSnapshot(uid, targetSite);
-    if (reqId !== dashboardRequestSeq || state.selectedSite !== targetSite) {
+    const cached = await window.__hseCache.getSnapshot(uid, cacheKey);
+    if (
+      reqId !== dashboardRequestSeq ||
+      state.selectedSite !== targetSite ||
+      (state.selectedMonth || currentMonth()) !== targetMonth
+    ) {
       return { ok: false, stale: true };
     }
     if (cached && cached.data && cached.data.site?.siteId === targetSite) {
@@ -472,7 +478,7 @@ async function loadDashboard(options = {}) {
 
     const dashPromise = apiRequest("dashboard.get", {
       siteId: targetSite,
-      month: state.selectedMonth,
+      month: targetMonth,
       knownRecHashes
     });
 
@@ -487,7 +493,11 @@ async function loadDashboard(options = {}) {
       throw dashSettled.reason;
     }
 
-    if (reqId !== dashboardRequestSeq || state.selectedSite !== targetSite) {
+   if (
+      reqId !== dashboardRequestSeq ||
+      state.selectedSite !== targetSite ||
+      (state.selectedMonth || currentMonth()) !== targetMonth
+    ) {
       return { ok: false, stale: true };
     }
 
@@ -537,7 +547,7 @@ async function loadDashboard(options = {}) {
     state.dashboard = freshData;
 
     if (uid && window.__hseCache) {
-      await window.__hseCache.setSnapshot(uid, targetSite, freshData);
+      await window.__hseCache.setSnapshot(uid, cacheKey, freshData);
     }
 
     if (dash) {
