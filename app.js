@@ -862,9 +862,17 @@ function navigateTo(page) {
   $("other-page").classList.toggle("hidden", isDashboard);
   $("dashboard-context").classList.toggle("hidden", !isDashboard);
    
-  if (!isDashboard) {
-    $("other-page-heading").textContent = title[0];
-    $("other-page-description").textContent = "";
+ if (!isDashboard) {
+    const otherHeading = $("other-page-heading");
+    const otherDesc = $("other-page-description");
+    if (otherHeading) {
+      otherHeading.textContent = "";
+      otherHeading.classList.add("hidden");
+    }
+    if (otherDesc) {
+      otherDesc.textContent = "";
+      otherDesc.classList.add("hidden");
+    }
     $("other-page-content").innerHTML = "";
 
     if (page === "sites") {
