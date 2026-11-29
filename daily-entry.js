@@ -28,6 +28,28 @@ function deModule() {
 
   let activeTab = "daily";
   let trainingTopicsCache = null;
+  let trainingTopicsPromise = null;
+
+  function preloadTrainingTopics() {
+    if (trainingTopicsCache !== null) return Promise.resolve(trainingTopicsCache);
+    if (trainingTopicsPromise) return trainingTopicsPromise;
+
+    trainingTopicsPromise = apiRequest("trainingTopics.list")
+      .then((res) => {
+        trainingTopicsCache = Array.isArray(res.topics) ? res.topics : [];
+        return trainingTopicsCache;
+      })
+      .catch((error) => {
+        console.warn("trainingTopics.list failed:", error);
+        trainingTopicsCache = [];
+        return trainingTopicsCache;
+      })
+      .finally(() => {
+        trainingTopicsPromise = null;
+      });
+
+    return trainingTopicsPromise;
+  }
 
   /* =====================================================
      1. HELPERS
@@ -109,6 +131,7 @@ function deModule() {
     });
 
     renderTabContent();
+    preloadTrainingTopics();
   }
 
   function renderTabContent() {
@@ -227,137 +250,7 @@ function deModule() {
      4. TAB 2 — ACTIVITIES (5 counts + training detail)
   ===================================================== */
 
-  async function renderActivitiesTab() {
-    const c = $("de-tab-content");
-    if (!c) return;
-
-    // Load topics once (cached).
-    if (!trainingTopicsCache) {
-      try {
-        const res = await apiRequest("trainingTopics.list");
-        trainingTopicsCache = Array.isArray(res.topics) ? res.topics : [];
-      } catch (error) {
-        console.warn("trainingTopics.list failed:", error);
-        trainingTopicsCache = [];
-      }
-    }
-
-    c.innerHTML = `
-      <form id="de-act-form" class="de-form">
-        <div class="de-form-grid">
-          <div class="sm-field">
-            <label>Date *</label>
-            <input type="date" name="date" value="${todayISO()}" required>
-          </div>
-        </div>
-
-        <div class="de-section-title">HSE Activity Counts</div>
-
-        <div class="de-form-grid">
-          <div class="sm-field">
-            <label>Toolbox Talks Conducted</label>
-            <input type="number" name="tbt" min="0" value="0">
-          </div>
-          <div class="sm-field">
-            <label>Safety Trainings</label>
-            <input type="number" name="trainings" min="0" value="0" id="de-trainings-input">
-          </div>
-          <div class="sm-field">
-            <label>Safety Inspections</label>
-            <input type="number" name="inspections" min="0" value="0">
-          </div>
-          <div class="sm-field">
-            <label>Safety Audits</label>
-            <input type="number" name="audits" min="0" value="0">
-          </div>
-          <div class="sm-field">
-            <label>Emergency Drills</label>
-            <input type="number" name="drills" min="0" value="0">
-          </div>
-        </div>
-
-        <div id="de-training-section" class="de-training-section hidden">
-          <div class="de-section-title">Training Detail</div>
-
-          ${trainingTopicsCache.length === 0
-            ? '<p class="message error">No active training topics found. Ask an admin to add topics first.</p>'
-            : `
-              <div class="de-form-grid">
-                <div class="sm-field">
-                  <label>Training Topic *</label>
-                  <select name="topicId" id="de-training-topic">
-                    <option value="">— Select topic —</option>
-                    ${trainingTopicsCache.map(t =>
-                      `<option value="${escapeHTML(t.topicId)}">${escapeHTML(t.topicName)}</option>`
-                    ).join("")}
-                  </select>
-                </div>
-                <div class="sm-field">
-                  <label>Sessions *</label>
-                  <input type="number" name="sessions" min="1" value="1" id="de-training-sessions">
-                </div>
-                <div class="sm-field">
-                  <label>Participants (per session) *</label>
-                  <input type="number" name="participants" min="1" value="1" id="de-training-participants">
-                </div>
-                <div class="sm-field">
-                  <label>Duration (minutes) *</label>
-                  <input type="number" name="durationMinutes" min="1" value="30" id="de-training-duration">
-                </div>
-              </div>
-              <div class="de-calc-preview">
-                <strong>Training Hours:</strong> <span id="de-training-hours">0</span>
-                <small>(Sessions × Participants × Duration / 60)</small>
-              </div>
-            `
-          }
-        </div>
-
-        <div class="de-form-grid">
-          <div class="sm-field de-field-wide">
-            <label>Remarks (optional)</label>
-            <textarea name="remarks" rows="2" maxlength="1000"></textarea>
-          </div>
-        </div>
-
-        <div id="de-act-msg" class="message"></div>
-
-        <div class="sm-form-actions">
-          <button type="submit" class="primary-button" id="de-act-submit">
-            Save Activities
-          </button>
-        </div>
-      </form>
-    `;
-
-    const form = $("de-act-form");
-    const trainingSection = $("de-training-section");
-    const trainingsInput = $("de-trainings-input");
-
-    const toggleTraining = () => {
-      const n = numberOrZero(trainingsInput.value);
-      trainingSection.classList.toggle("hidden", n <= 0);
-      updateTrainingHours();
-    };
-
-    const updateTrainingHours = () => {
-      const s = numberOrZero($("de-training-sessions")?.value);
-      const p = numberOrZero($("de-training-participants")?.value);
-      const d = numberOrZero($("de-training-duration")?.value);
-      const hours = Math.round((s * p * d / 60) * 100) / 100;
-      const el = $("de-training-hours");
-      if (el) el.textContent = hours.toFixed(2);
-    };
-
-    trainingsInput.addEventListener("input", toggleTraining);
-    ["de-training-sessions", "de-training-participants", "de-training-duration"]
-      .forEach(id => {
-        const el = $(id);
-        if (el) el.addEventListener("input", updateTrainingHours);
-      });
-
-    toggleTraining();
-    form.addEventListener("submit", submitActivities);
+form.addEventListener("submit", submitActivities);
   }
 
   async function submitActivities(event) {
