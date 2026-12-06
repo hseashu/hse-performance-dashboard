@@ -4,7 +4,19 @@
  Version: 1.0.0
 ****************************************************/
 
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+
 :root {
+  --bg: #eef3f8;
+  --card: #ffffff;
+  --ink: #14263f;
+  --mute: #6b7a90;
+  --line: #e3eaf2;
+  --head: #0f2747;
+  --brand: #1673d9;
+  --ok: #12a566;
+  --warn: #e8920c;
+  --bad: #d64545;
   --navy: #10243a;
   --navy-light: #183650;
   --primary: #1976d2;
@@ -22,7 +34,19 @@
   --danger: #d74747;
   --danger-bg: #fff0f0;
   --radius: 14px;
-  --shadow: 0 4px 18px rgba(18, 38, 63, 0.045);
+  --shadow: 0 1px 2px rgba(15, 39, 71, 0.06), 0 8px 24px rgba(15, 39, 71, 0.06);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0b1626;
+    --card: #13233a;
+    --ink: #e8eef7;
+    --mute: #8da0b8;
+    --line: #223653;
+    --head: #08111f;
+    --shadow: 0 2px 8px rgba(0, 0, 0, 0.35), 0 10px 28px rgba(0, 0, 0, 0.35);
+  }
 }
 
 * {
@@ -32,8 +56,7 @@
 }
 
 body {
-  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI",
-    Roboto, Arial, sans-serif;
+  font-family: "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif;
   background: var(--background);
   color: var(--text);
   font-size: 14px;
@@ -2251,6 +2274,549 @@ body.is-fullscreen .hb-refresh-btn { display: none !important; }
 
 @media (max-width: 768px) {
   .ds-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ================================================
+   BOARD VISUAL RESTYLE + MESSAGE FLIP (PART 1 & 2)
+================================================ */
+
+.hse-board {
+  background: var(--bg);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+  font-family: "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif;
+}
+
+.hb-header {
+  background: linear-gradient(120deg, var(--head) 0%, #173e72 100%);
+  color: #ffffff;
+  padding: 10px 18px;
+}
+
+.hb-header-text h1 {
+  font-size: clamp(18px, 1.8vw, 24px);
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  text-align: center;
+  color: #ffffff;
+}
+
+.hb-header-side.left-side .hb-logo {
+  background: #ffffff;
+  padding: 4px 8px;
+  border-radius: 10px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18);
+}
+
+.hb-date {
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 10px;
+  padding: 5px 10px;
+  color: #ffffff;
+}
+
+.hb-fs-btn,
+.hb-refresh-btn {
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 10px;
+  padding: 6px 8px;
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.hb-fs-btn:hover,
+.hb-refresh-btn:hover {
+  background: rgba(255, 255, 255, 0.28);
+}
+
+.hb-fs-btn:focus-visible,
+.hb-refresh-btn:focus-visible,
+button:focus-visible {
+  outline: 2px solid #f0b429;
+  outline-offset: 2px;
+}
+
+.hb-subheader {
+  background: linear-gradient(100deg, #0a7a4b 0%, #12a566 40%, #14b8a6 100%);
+  color: #ffffff;
+  font-weight: 800;
+  letter-spacing: 0.35em;
+  font-size: 12px;
+  padding: 7px 12px;
+  border-top: 2px solid #f0b429;
+  border-bottom: none;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
+}
+
+.hb-grid {
+  max-width: 1500px;
+  width: 100%;
+  margin: 0 auto;
+  gap: 18px;
+  padding: 14px 18px;
+  grid-template-columns: 1.2fr 1fr 1fr;
+}
+
+.hb-col {
+  gap: 14px;
+}
+
+/* Safe Manhours KPI Cards */
+.hb-mh-card {
+  background: linear-gradient(135deg, #1673d9 0%, #35a7ff 100%);
+  color: #ffffff;
+  border: 0;
+  border-radius: 16px;
+  padding: 14px 12px;
+  box-shadow: var(--shadow);
+}
+
+.hb-mh-card.blue {
+  background: linear-gradient(135deg, #0d8f56 0%, #2cd185 100%);
+  color: #ffffff;
+  border: 0;
+  border-radius: 16px;
+  padding: 14px 12px;
+}
+
+.hb-mh-card::before,
+.hb-mh-card.blue::before {
+  width: 130px;
+  height: 130px;
+  background: rgba(255, 255, 255, 0.16);
+  top: -55px;
+  right: -35px;
+}
+
+.hb-mh-title,
+.hb-mh-card.blue .hb-mh-title {
+  color: rgba(255, 255, 255, 0.92);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+}
+
+.hb-mh-val,
+.hb-mh-card.blue .hb-mh-val {
+  color: #ffffff;
+  font-size: clamp(26px, 2.5vw, 40px);
+  font-weight: 800;
+  line-height: 1.1;
+  margin: 4px 0 6px;
+}
+
+.hb-mh-sub,
+.hb-mh-card.blue .hb-mh-sub {
+  display: inline-block;
+  margin: 2px auto 0;
+  padding: 4px 14px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+/* Panels */
+.hb-panel {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+}
+
+.hb-panel-title {
+  background: transparent;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-align: left;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hb-panel-title::before {
+  content: "";
+  width: 4px;
+  height: 16px;
+  border-radius: 4px;
+  background: var(--brand);
+  flex-shrink: 0;
+}
+
+/* Tables & Pills */
+.hb-table {
+  background: transparent;
+  color: var(--ink);
+  min-width: 0;
+}
+
+.hb-table thead th {
+  background: rgba(22, 115, 217, 0.06);
+  color: var(--mute);
+  font-size: 11px !important;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.hb-table tbody tr {
+  background: transparent !important;
+}
+
+.hb-table tbody td {
+  background: transparent;
+  color: var(--ink);
+  font-size: 13px !important;
+  font-weight: 600;
+  padding: 7px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.hb-stats-panel .hb-table th,
+.hb-stats-panel .hb-table td {
+  padding: 6px 12px;
+}
+
+.hb-table th:first-child,
+.hb-table td:first-child {
+  text-align: left !important;
+}
+
+.hb-table th:not(:first-child),
+.hb-table td:not(:first-child) {
+  text-align: center !important;
+}
+
+.hb-num {
+  display: inline-block;
+  min-width: 30px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.hb-num-ok {
+  background: rgba(18, 165, 102, 0.14);
+  color: var(--ok);
+}
+
+.hb-num-info {
+  background: rgba(22, 115, 217, 0.14);
+  color: var(--brand);
+}
+
+.hb-num-warn {
+  background: rgba(232, 146, 12, 0.16);
+  color: var(--warn);
+}
+
+.hb-num-bad {
+  background: rgba(214, 69, 69, 0.15);
+  color: var(--bad);
+}
+
+.hb-bar-head {
+  color: var(--mute);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.hb-bar {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--line);
+}
+
+.hb-bar .fill {
+  border-radius: 999px;
+  background: linear-gradient(90deg, #1673d9 0%, #35a7ff 100%);
+}
+
+/* HSE Activity Plan (visual only — font-size & flip preserved) */
+.hb-plan-card {
+  border-radius: 14px;
+  padding: 12px 14px;
+  border: 1px solid rgba(22, 115, 217, 0.28);
+  background: linear-gradient(155deg, rgba(22, 115, 217, 0.08) 0%, rgba(53, 167, 255, 0.14) 100%);
+}
+
+.hb-plan-card.is-tomorrow {
+  border-color: rgba(18, 165, 102, 0.3);
+  background: linear-gradient(155deg, rgba(18, 165, 102, 0.08) 0%, rgba(44, 209, 133, 0.14) 100%);
+}
+
+.hb-plan-card-badge {
+  background: var(--brand);
+  color: #ffffff;
+}
+
+.hb-plan-card.is-tomorrow .hb-plan-card-badge {
+  background: var(--ok);
+  color: #ffffff;
+}
+
+.hb-plan-card-text {
+  color: var(--ink);
+}
+
+/* Safety Recognition Faces (visual only — flip untouched) */
+.hb-rec-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  max-width: 360px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(22, 115, 217, 0.06);
+  border: 1px solid var(--line);
+}
+
+.hb-rec-avatar {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 3px solid #f0b429;
+  flex-shrink: 0;
+}
+
+.hb-rec-avatar-letter {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--head);
+  color: #ffffff;
+  font-size: 28px;
+  font-weight: 800;
+}
+
+.hb-rec-badge {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  background: #f0b429;
+  color: #0f2747;
+}
+
+.hb-rec-meta {
+  text-align: left;
+  min-width: 0;
+  flex: 1;
+}
+
+.hb-rec-name {
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hb-rec-desig {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ok);
+  margin-top: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hb-rec-dept {
+  font-size: 12px;
+  color: var(--mute);
+  margin-top: 1px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hb-rec-empty-icon {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: rgba(240, 180, 41, 0.16);
+  color: #f0b429;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 26px;
+}
+
+.hb-rec-empty-text {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--mute);
+  margin-top: 6px;
+}
+
+/* Emergency Contacts Tiles */
+.hb-emergency-panel {
+  max-height: none;
+}
+
+.hb-emg-grid {
+  padding: 12px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.hb-emg-grid > div {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(214, 69, 69, 0.08);
+  border: 1px solid rgba(214, 69, 69, 0.22);
+  border-left: 4px solid var(--bad);
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--ink);
+  line-height: 1.25;
+}
+
+.hb-emg-grid > div:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
+.hb-emg-grid > div strong {
+  display: block;
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--bad);
+  margin-bottom: 2px;
+}
+
+/* Part 2: Message For Every Life 3D Flip */
+.hb-msg-stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 120px;
+  height: 100%;
+  padding: 10px;
+  perspective: 900px;
+  overflow: hidden;
+}
+
+.hb-msg-static,
+.hb-msg-flip-inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transition: transform 0.8s ease-in-out;
+}
+
+.hb-msg-face {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.hb-msg-face-front {
+  transform: rotateY(0deg);
+}
+
+.hb-msg-face-back {
+  transform: rotateY(180deg);
+}
+
+.hb-msg-face-content {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 14px;
+  overflow: hidden;
+  background: rgba(22, 115, 217, 0.05);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.hb-msg-face-content img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: 14px;
+}
+
+.hb-msg-overlay {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 6px 10px;
+  background: rgba(15, 39, 71, 0.82);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.hb-msg-badge {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 3;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  background: #f0b429;
+  color: #0f2747;
+}
+
+.hb-msg-text {
+  color: var(--ok);
+  padding: 14px;
+}
+
+@media (max-width: 1100px) {
+  .hb-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    overflow-y: auto;
+  }
+  .hse-board {
+    height: auto;
+    min-height: 100%;
+  }
+}
+
+@media (max-width: 720px) {
+  .hb-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+    padding: 10px;
+  }
+  .hb-emg-grid {
     grid-template-columns: 1fr;
   }
 }
