@@ -26,13 +26,21 @@ let dashSettings = {};
   let assetsLoaded = false;
   let assetsPromise = null;
  let isRefreshing = false;
-  let fsListenerBound = false;
+ let fsListenerBound = false;
   let planFlipTimer = null;
+  let recFlipTimer = null;
 
   function clearPlanFlipTimer() {
     if (planFlipTimer) {
       clearInterval(planFlipTimer);
       planFlipTimer = null;
+    }
+  }
+
+  function clearRecFlipTimer() {
+    if (recFlipTimer) {
+      clearInterval(recFlipTimer);
+      recFlipTimer = null;
     }
   }
 
@@ -238,6 +246,51 @@ async function render(data, options = {}) {
     const emgHTML = emgList.map(e => `<div><strong>${escapeHTML(e.label)}:</strong> ${escapeHTML(e.value)}</div>`).join("");
 
     clearPlanFlipTimer();
+    clearRecFlipTimer();
+
+    // Safety Recognition Cards (static if <= 1, 5s flip if > 1)
+    let recItems = [];
+    if (Array.isArray(data.recognition?.list)) recItems = data.recognition.list;
+    else if (data.recognition && data.recognition.Employee_Name) recItems = [data.recognition];
+    recItems = recItems.filter(Boolean).slice(0, 3);
+
+    const buildRecCardHTML = (r, idx, total) => {
+      if (!r) {
+        return `
+          <div style="text-align:center;">
+            <div style="width:62px; height:62px; border-radius:50%; background:#e2ecf7; margin:0 auto; display:flex; align-items:center; justify-content:center; font-size:26px; color:#0e5aa7;">★</div>
+            <div style="font-size:12px; font-weight:700; margin-top:6px; color:#475467;">To be announced</div>
+          </div>
+        `;
+      }
+      const photo = r.Photo_URL || r.photoUrl || "";
+      const name = String(r.Employee_Name || r.employeeName || r.name || "").trim() || "To be announced";
+      const designation = String(r.Designation || r.designation || "").trim();
+      const contractor = String(r.Contractor || r.contractor || "").trim();
+      const firstCh = name.charAt(0).toUpperCase();
+      const letter = /^[A-Z0-9]$/.test(firstCh) ? firstCh : "★";
+      const avatarSize = 70;
+
+      const avatarHTML = photo
+        ? `<img src="${escapeHTML(photo)}" alt="${escapeHTML(name)}" style="width:${avatarSize}px; height:${avatarSize}px; border-radius:50%; object-fit:cover; border:2px solid #d4af37; flex-shrink:0;" />`
+        : `<div style="width:${avatarSize}px; height:${avatarSize}px; border-radius:50%; background:#12345a; color:#ffffff; display:flex; align-items:center; justify-content:center; font-weight:800; font-size:30px; border:2px solid #d4af37; flex-shrink:0;">${escapeHTML(letter)}</div>`;
+
+      return `
+        <div style="position:relative; display:flex; align-items:center; justify-content:center; gap:14px; width:100%; max-width:340px; padding:10px 14px; background:#f8fbff; border:1px solid #dce9f8; border-radius:10px; box-shadow:0 2px 6px rgba(18,52,90,0.06);">
+          ${total > 1 ? `<span style="position:absolute; top:6px; right:8px; font-size:10px; font-weight:700; color:#12345a; background:#dcebfa; padding:1px 7px; border-radius:999px;">★ ${idx + 1}/${total}</span>` : ""}
+          ${avatarHTML}
+          <div style="text-align:left; min-width:0; flex:1;">
+            <div style="font-size:14px; font-weight:800; color:#10243a; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHTML(name)}</div>
+            ${designation ? `<div style="font-size:12px; font-weight:600; color:#1e7a3d; margin-top:2px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHTML(designation)}</div>` : ""}
+            ${contractor ? `<div style="font-size:11px; color:#475467; margin-top:1px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHTML(contractor)}</div>` : ""}
+          </div>
+        </div>
+      `;
+    };
+
+    const initialRecHTML = recItems.length
+      ? buildRecCardHTML(recItems[0], 0, recItems.length)
+      : buildRecCardHTML(null, 0, 0);
 
     // HSE Activity Plan Cards (Today <-> Tomorrow 5s flip, no remarks)
     const plan = data.activityPlan || {};
@@ -449,61 +502,8 @@ async function render(data, options = {}) {
           <div class="hb-col">
             <div class="hb-panel hb-recognition-panel">
               <div class="hb-panel-title">Safety Recognition</div>
-              <div class="hb-rec-box" style="justify-content: center; align-items: center; gap: 10px; padding: 8px; overflow: hidden;">
-                ${(() => {
-                  let recList = [];
-                  if (Array.isArray(data.recognition?.list)) recList = data.recognition.list;
-                  else if (data.recognition && data.recognition.Employee_Name) recList = [data.recognition];
-
-                  recList = recList.filter(Boolean).slice(0, 3);
-
-                  if (recList.length === 0) {
-                    return `
-                      <div style="text-align:center;">
-                        <div style="width:58px; height:58px; border-radius:50%; background:#e2ecf7; margin:0 auto; display:flex; align-items:center; justify-content:center; font-size:24px; color:#0e5aa7;">★</div>
-                        <div style="font-size:12px; font-weight:700; margin-top:6px; color:#475467;">To be announced</div>
-                      </div>
-                    `;
-                  }
-
-                  const count = recList.length;
-                  const avatarSize = count === 1 ? 64 : (count === 2 ? 54 : 46);
-
-                  return recList.map(r => {
-                    const photo = r.Photo_URL || r.photoUrl || "";
-                    const name = String(r.Employee_Name || r.employeeName || r.name || "").trim() || "To be announced";
-                    const designation = String(r.Designation || r.designation || "").trim();
-                    const contractor = String(r.Contractor || r.contractor || "").trim();
-                    const firstCh = name.charAt(0).toUpperCase();
-                    const letter = /^[A-Z0-9]$/.test(firstCh) ? firstCh : "★";
-
-                    const avatarHTML = photo
-                      ? `<img src="${escapeHTML(photo)}" alt="${escapeHTML(name)}" style="width:${avatarSize}px; height:${avatarSize}px; border-radius:50%; object-fit:cover; border:2px solid #d4af37; flex-shrink:0;" />`
-                      : `<div style="width:${avatarSize}px; height:${avatarSize}px; border-radius:50%; background:#12345a; color:#ffffff; ${count === 1 ? "" : "margin:0 auto;"} display:flex; align-items:center; justify-content:center; font-weight:800; font-size:${Math.round(avatarSize * 0.44)}px; border:2px solid #d4af37; flex-shrink:0;">${escapeHTML(letter)}</div>`;
-
-                    if (count === 1) {
-                      return `
-                        <div style="display:flex; align-items:center; justify-content:center; gap:14px; width:100%; max-width:340px; padding:8px 12px; background:#f8fbff; border:1px solid #dce9f8; border-radius:10px;">
-                          ${avatarHTML}
-                          <div style="text-align:left; min-width:0;">
-                            <div style="font-size:13px; font-weight:800; color:#10243a; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHTML(name)}</div>
-                            ${designation ? `<div style="font-size:11px; font-weight:600; color:#1e7a3d; margin-top:2px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHTML(designation)}</div>` : ""}
-                            ${contractor ? `<div style="font-size:10px; color:#475467; margin-top:1px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHTML(contractor)}</div>` : ""}
-                          </div>
-                        </div>
-                      `;
-                    }
-
-                    return `
-                      <div style="flex:1 1 0; min-width:0; text-align:center; padding:6px 4px; background:#f8fbff; border:1px solid #dce9f8; border-radius:10px; display:flex; flex-direction:column; align-items:center; justify-content:center;">
-                        ${avatarHTML}
-                        <div style="width:100%; font-size:${count === 2 ? 12 : 11}px; font-weight:800; margin-top:5px; color:#10243a; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHTML(name)}</div>
-                        ${designation ? `<div style="width:100%; font-size:10px; font-weight:600; color:#1e7a3d; margin-top:1px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHTML(designation)}</div>` : ""}
-                        ${contractor ? `<div style="width:100%; font-size:9px; color:#475467; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHTML(contractor)}</div>` : ""}
-                      </div>
-                    `;
-                  }).join("");
-                })()}
+              <div class="hb-rec-box hb-rec-stage" id="hb-rec-stage" style="justify-content: center; align-items: center; padding: 8px; overflow: hidden;">
+                ${initialRecHTML}
               </div>
             </div>
 
@@ -576,16 +576,37 @@ async function render(data, options = {}) {
         }, 220);
       }, 5000);
     }
+
+    if (recItems.length > 1 && $("hb-rec-stage")) {
+      let recIdx = 0;
+      recFlipTimer = setInterval(() => {
+        const el = $("hb-rec-stage");
+        if (!el || !document.body.contains(el)) {
+          clearRecFlipTimer();
+          return;
+        }
+        el.classList.add("is-flipping");
+        setTimeout(() => {
+          const stage = $("hb-rec-stage");
+          if (!stage) return;
+          recIdx = (recIdx + 1) % recItems.length;
+          stage.innerHTML = buildRecCardHTML(recItems[recIdx], recIdx, recItems.length);
+          stage.classList.remove("is-flipping");
+        }, 220);
+      }, 5000);
+    }
   }
 
   function renderEmpty() {
     clearPlanFlipTimer();
+    clearRecFlipTimer();
     const board = $("dashboard-page");
     if (board) board.innerHTML = `<p style="padding:20px;text-align:center;">No dashboard data available. Please select a site.</p>`;
   }
 
 function reset() {
     clearPlanFlipTimer();
+    clearRecFlipTimer();
     dashSettings = {};
     brandLogos = { left: null, right: null };
     assetHashes = { left: "", right: "", key_message: "" };
