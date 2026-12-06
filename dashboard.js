@@ -25,8 +25,16 @@ let dashSettings = {};
   let recPhotoCache = {};
   let assetsLoaded = false;
   let assetsPromise = null;
-  let isRefreshing = false;
+ let isRefreshing = false;
   let fsListenerBound = false;
+  let planFlipTimer = null;
+
+  function clearPlanFlipTimer() {
+    if (planFlipTimer) {
+      clearInterval(planFlipTimer);
+      planFlipTimer = null;
+    }
+  }
 
   function ensureFullscreenListener() {
     if (fsListenerBound) return;
@@ -229,7 +237,9 @@ async function render(data, options = {}) {
     ];
     const emgHTML = emgList.map(e => `<div><strong>${escapeHTML(e.label)}:</strong> ${escapeHTML(e.value)}</div>`).join("");
 
-    // HSE Activity Plan (Today & Tomorrow from dashboard.get)
+    clearPlanFlipTimer();
+
+    // HSE Activity Plan Cards (Today <-> Tomorrow 5s flip, no remarks)
     const plan = data.activityPlan || {};
     const fmtPlanDate = (iso) => {
       const m = String(iso || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
@@ -240,27 +250,46 @@ async function render(data, options = {}) {
     const todayPlan = Array.isArray(plan.today) ? plan.today : [];
     const tomorrowPlan = Array.isArray(plan.tomorrow) ? plan.tomorrow : [];
 
-    const buildPlanRows = (label, dateStr, items, emptyMsg) => {
+    const buildPlanCardsHTML = (label, dateStr, items, emptyMsg, isTomorrow) => {
+      const themeClass = isTomorrow ? "is-tomorrow" : "is-today";
       if (!items.length) {
         return `
-          <tr>
-            <td class="hb-plan-date"><strong>${label}</strong><br><small>${escapeHTML(dateStr)}</small></td>
-            <td colspan="2" class="hb-plan-empty">${escapeHTML(emptyMsg)}</td>
-          </tr>
+          <div class="hb-plan-cards count-1">
+            <div class="hb-plan-card empty ${themeClass}">
+              <div class="hb-plan-card-badge">${label}<span> • ${escapeHTML(dateStr)}</span></div>
+              <div class="hb-plan-card-text is-empty">${escapeHTML(emptyMsg)}</div>
+            </div>
+          </div>
         `;
       }
-      return items.map((item, idx) => `
-        <tr>
-          <td class="hb-plan-date">${idx === 0 ? `<strong>${label}</strong><br><small>${escapeHTML(dateStr)}</small>` : `<small>${escapeHTML(dateStr)}</small>`}</td>
-          <td class="hb-plan-desc">${escapeHTML(item.activityDescription || "")}</td>
-          <td class="hb-plan-rem">${escapeHTML(item.remarks || "—")}</td>
-        </tr>
-      `).join("");
+
+      const count = items.length;
+      const countClass = count === 1 ? "count-1" : (count === 2 ? "count-2" : "count-multi");
+
+      return `
+        <div class="hb-plan-cards ${countClass}">
+          ${items.map(item => {
+            const desc = String(item.activityDescription || "").trim();
+            const len = desc.length;
+            let fontPx;
+            if (count === 1) {
+              fontPx = len <= 28 ? 17 : (len <= 55 ? 14.5 : (len <= 95 ? 12.5 : 11));
+            } else {
+              fontPx = len <= 22 ? 14 : (len <= 45 ? 12.5 : (len <= 80 ? 11 : 10));
+            }
+            return `
+              <div class="hb-plan-card ${themeClass}">
+                <div class="hb-plan-card-badge">${label}<span> • ${escapeHTML(dateStr)}</span></div>
+                <div class="hb-plan-card-text" style="font-size:${fontPx}px;">${escapeHTML(desc)}</div>
+              </div>
+            `;
+          }).join("")}
+        </div>
+      `;
     };
 
-    const planRowsHTML =
-      buildPlanRows("Today", todayDateLabel, todayPlan, "No activity planned for today.") +
-      buildPlanRows("Tomorrow", tomorrowDateLabel, tomorrowPlan, "No activity planned for tomorrow.");
+    const todayCardsHTML = buildPlanCardsHTML("TODAY", todayDateLabel, todayPlan, "No activity planned for today.", false);
+    const tomorrowCardsHTML = buildPlanCardsHTML("TOMORROW", tomorrowDateLabel, tomorrowPlan, "No activity planned for tomorrow.", true);
 
     // Icons mapping
     const icons = {
@@ -410,19 +439,8 @@ async function render(data, options = {}) {
 
             <div class="hb-panel hb-plan-panel">
               <div class="hb-panel-title">HSE Activity Plan</div>
-              <div class="hb-plan-scroll">
-                <table class="hb-table hb-plan-table">
-                  <thead>
-                    <tr>
-                      <th>Date</th>
-                      <th>Activity Description</th>
-                      <th>Remarks</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    ${planRowsHTML}
-                  </tbody>
-                </table>
+              <div class="hb-plan-stage" id="hb-plan-stage">
+                ${todayCardsHTML}
               </div>
             </div>
           </div>
@@ -539,14 +557,35 @@ async function render(data, options = {}) {
         }
       });
     }
+
+    if ($("hb-plan-stage")) {
+      let showingTomorrow = false;
+      planFlipTimer = setInterval(() => {
+        const el = $("hb-plan-stage");
+        if (!el || !document.body.contains(el)) {
+          clearPlanFlipTimer();
+          return;
+        }
+        el.classList.add("is-flipping");
+        setTimeout(() => {
+          const stage = $("hb-plan-stage");
+          if (!stage) return;
+          showingTomorrow = !showingTomorrow;
+          stage.innerHTML = showingTomorrow ? tomorrowCardsHTML : todayCardsHTML;
+          stage.classList.remove("is-flipping");
+        }, 220);
+      }, 5000);
+    }
   }
 
   function renderEmpty() {
+    clearPlanFlipTimer();
     const board = $("dashboard-page");
     if (board) board.innerHTML = `<p style="padding:20px;text-align:center;">No dashboard data available. Please select a site.</p>`;
   }
 
 function reset() {
+    clearPlanFlipTimer();
     dashSettings = {};
     brandLogos = { left: null, right: null };
     assetHashes = { left: "", right: "", key_message: "" };
