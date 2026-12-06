@@ -2968,20 +2968,20 @@ button:focus-visible {
   }
 
   .hse-board .hb-table thead th {
-    font-size: clamp(8.5px, 1.05vh, 11px) !important;
+    font-size: clamp(10.5px, 1.35vh, 13px) !important;
     padding: clamp(3px, 0.5vh, 7px) clamp(6px, 0.75vw, 12px) !important;
     line-height: 1.15;
   }
 
   .hse-board .hb-table tbody td {
-    font-size: clamp(9.5px, 1.3vh, 13.5px) !important;
+    font-size: clamp(12px, 1.7vh, 16px) !important;
     padding: clamp(2px, 0.45vh, 6px) clamp(6px, 0.75vw, 12px) !important;
     line-height: 1.15;
   }
 
   .hse-board .hb-num {
-    padding: clamp(1px, 0.25vh, 3px) clamp(6px, 0.65vw, 10px);
-    font-size: clamp(9.5px, 1.28vh, 13px);
+    padding: clamp(1px, 0.25vh, 3px) clamp(7px, 0.7vw, 11px);
+    font-size: clamp(12px, 1.65vh, 15.5px);
     line-height: 1.2;
   }
 
