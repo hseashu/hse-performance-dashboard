@@ -283,7 +283,7 @@ async function render(data, options = {}) {
 
          <div class="hb-header-side right-side">
             <div style="display:flex; align-items:center; gap:8px; margin-right:10px;">
-              <span class="hb-date" style="font-size:12px; font-weight:700; opacity:0.9;" title="${options.fromCache ? 'Showing saved snapshot. Click Refresh for latest data.' : 'Latest refreshed data'}">${options.fromCache ? 'Saved Snapshot • ' : ''}Updated: ${escapeHTML(data.latestDataDateDisplay || "No data available")}</span>
+              <span class="hb-date" style="font-size:12px; font-weight:700; opacity:0.9;" title="${options.fromCache ? 'Showing saved snapshot. Click Refresh for latest data.' : 'Latest refreshed data'}">${options.fromCache ? 'Last •' : ''}Updated: ${escapeHTML(data.latestDataDateDisplay || "No data available")}</span>
               <button type="button" class="hb-refresh-btn" id="hb-refresh-btn" title="Refresh dashboard data" aria-label="Refresh dashboard">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
               </button>
