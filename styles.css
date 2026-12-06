@@ -2826,7 +2826,7 @@ button:focus-visible {
 @media (min-width: 901px) {
   .hse-board {
     height: calc(100vh - 90px);
-    min-height: 520px;
+    min-height: 540px;
   }
 
   body.is-fullscreen .hse-board {
@@ -2834,40 +2834,51 @@ button:focus-visible {
     min-height: 0 !important;
   }
 
+  /* Header, Title & Logos — Balanced Prominent Proportions */
   .hse-board .hb-header {
-    padding: clamp(4px, 0.7vh, 8px) clamp(12px, 1.2vw, 18px);
+    padding: clamp(7px, 1vh, 12px) clamp(14px, 1.4vw, 22px);
+    min-height: clamp(62px, 8.2vh, 84px);
+  }
+
+  .hse-board .hb-header-text h1 {
+    font-size: clamp(18px, 1.9vw, 26px);
+    letter-spacing: 1px;
   }
 
   .hse-board .hb-logo {
-    max-height: clamp(32px, 5vh, 52px);
+    max-height: clamp(50px, 6.8vh, 72px);
+    max-width: 180px;
   }
 
   .hse-board .hb-logo.landscape {
-    height: clamp(32px, 5vh, 54px);
-    max-height: clamp(32px, 5vh, 54px);
+    height: clamp(48px, 6.6vh, 68px);
+    max-height: clamp(48px, 6.6vh, 68px);
     width: auto;
+    max-width: clamp(115px, 11vw, 150px);
   }
 
   .hse-board .hb-logo.portrait {
-    height: clamp(36px, 5.4vh, 58px);
+    height: clamp(54px, 7.4vh, 78px);
+    max-height: clamp(54px, 7.4vh, 78px);
     width: auto;
   }
 
   .hse-board .hb-subheader {
-    padding: clamp(3px, 0.45vh, 6px) 10px;
-    font-size: clamp(10px, 1.25vh, 13px);
+    padding: clamp(5px, 0.7vh, 7px) 12px;
+    font-size: clamp(11.5px, 1.4vh, 14px);
   }
 
+  /* Grid & Columns */
   .hse-board .hb-grid {
     grid-template-columns: 1.22fr 1fr 1fr;
     grid-template-rows: minmax(0, 1fr);
-    gap: clamp(5px, 0.85vh, 10px);
-    padding: clamp(5px, 0.85vh, 10px);
+    gap: clamp(6px, 0.9vh, 11px);
+    padding: clamp(6px, 0.9vh, 11px);
     min-height: 0;
   }
 
   .hse-board .hb-col {
-    gap: clamp(5px, 0.85vh, 10px);
+    gap: clamp(6px, 0.9vh, 11px);
     min-height: 0;
     overflow: hidden;
   }
@@ -2884,34 +2895,34 @@ button:focus-visible {
   }
 
   .hse-board .hb-mh-card {
-    padding: clamp(6px, 1vh, 14px) clamp(8px, 0.9vw, 12px);
+    padding: clamp(6px, 1vh, 13px) clamp(8px, 0.9vw, 12px);
   }
 
   .hse-board .hb-mh-shield {
-    width: clamp(24px, 3.4vh, 38px);
-    height: clamp(26px, 3.8vh, 42px);
+    width: clamp(26px, 3.5vh, 38px);
+    height: clamp(28px, 3.9vh, 42px);
     margin: 0 auto clamp(2px, 0.45vh, 6px);
   }
 
   .hse-board .hb-mh-title {
-    font-size: clamp(9px, 1.15vh, 12px);
+    font-size: clamp(9.5px, 1.2vh, 12px);
     line-height: 1.15;
   }
 
   .hse-board .hb-mh-val {
-    font-size: clamp(18px, 2.9vh, 28px);
+    font-size: clamp(19px, 2.9vh, 28px);
     line-height: 1.1;
     margin: clamp(1px, 0.3vh, 4px) 0;
   }
 
   .hse-board .hb-mh-sub {
-    font-size: clamp(9px, 1.1vh, 11px);
+    font-size: clamp(9.5px, 1.1vh, 11px);
     padding: clamp(2px, 0.4vh, 5px) 8px;
     margin-top: clamp(2px, 0.4vh, 5px);
   }
 
   .hse-board .hb-stats-panel {
-    flex: 1.95 1 0%;
+    flex: 1.9 1 0%;
     min-height: 0;
   }
 
@@ -2920,25 +2931,38 @@ button:focus-visible {
     min-height: 0;
   }
 
-  /* Column 2: HSE Activities + Observation View + HSE Activity Plan */
+  /* Column 2: HSE Activities (taller rows) + Observation View + HSE Activity Plan (compact) */
   .hse-board .hb-col:nth-child(2) > .hb-panel:nth-child(1) {
-    flex: 0.85 1 0%;
+    flex: 0.95 1 0%;
     min-height: 0;
   }
 
   .hse-board .hb-col:nth-child(2) > .hb-panel:nth-child(2) {
-    flex: 1 1 0%;
+    flex: 1.12 1 0%;
     min-height: 0;
   }
 
   .hse-board .hb-col:nth-child(2) > .hb-panel:nth-child(3) {
-    flex: 1.15 1 0%;
+    flex: 0.9 1 0%;
     min-height: 0;
+  }
+
+  .hse-board .hb-col:nth-child(2) > .hb-panel:nth-child(1) .hb-table tbody td {
+    padding: clamp(8px, 1.35vh, 16px) clamp(8px, 0.85vw, 13px) !important;
+  }
+
+  .hse-board .hb-col:nth-child(2) > .hb-panel:nth-child(2) .hb-table tbody td,
+  .hse-board .hb-training-panel .hb-table tbody td {
+    padding: clamp(5px, 0.85vh, 10px) clamp(7px, 0.8vw, 12px) !important;
+  }
+
+  .hse-board .hb-col:nth-child(2) > .hb-panel:nth-child(3) .hb-plan-stage {
+    padding: clamp(5px, 0.75vh, 10px);
   }
 
   /* Column 3: Safety Recognition + Emergency Contacts + Message For Every Life */
   .hse-board .hb-recognition-panel {
-    flex: 1.2 1 0%;
+    flex: 1.22 1 0%;
     min-height: 0;
   }
 
@@ -2949,13 +2973,13 @@ button:focus-visible {
   }
 
   .hse-board .hb-msg-panel {
-    flex: 1.15 1 0%;
+    flex: 1.12 1 0%;
     min-height: 0;
   }
 
   /* Panel Headers & Tables */
   .hse-board .hb-panel-title {
-    font-size: clamp(11px, 1.45vh, 15px);
+    font-size: clamp(11.5px, 1.5vh, 15px);
     padding: clamp(5px, 0.75vh, 9px) clamp(10px, 1vw, 14px);
     line-height: 1.2;
   }
@@ -2969,31 +2993,31 @@ button:focus-visible {
 
   .hse-board .hb-table thead th {
     font-size: clamp(10.5px, 1.35vh, 13px) !important;
-    padding: clamp(3px, 0.5vh, 7px) clamp(6px, 0.75vw, 12px) !important;
+    padding: clamp(4px, 0.6vh, 8px) clamp(6px, 0.75vw, 12px) !important;
     line-height: 1.15;
   }
 
   .hse-board .hb-table tbody td {
     font-size: clamp(12px, 1.7vh, 16px) !important;
-    padding: clamp(2px, 0.45vh, 6px) clamp(6px, 0.75vw, 12px) !important;
+    padding: clamp(3px, 0.5vh, 7px) clamp(6px, 0.75vw, 12px) !important;
     line-height: 1.15;
   }
 
   .hse-board .hb-num {
-    padding: clamp(1px, 0.25vh, 3px) clamp(7px, 0.7vw, 11px);
+    padding: clamp(2px, 0.3vh, 4px) clamp(7px, 0.7vw, 11px);
     font-size: clamp(12px, 1.65vh, 15.5px);
     line-height: 1.2;
   }
 
   /* Emergency Contacts */
   .hse-board .hb-emg-grid {
-    padding: clamp(5px, 0.75vh, 10px) clamp(8px, 0.85vw, 12px);
-    gap: clamp(5px, 0.65vh, 8px);
+    padding: clamp(6px, 0.8vh, 10px) clamp(8px, 0.85vw, 12px);
+    gap: clamp(5px, 0.7vh, 8px);
     align-content: start;
   }
 
   .hse-board .hb-emg-grid > * {
-    padding: clamp(5px, 0.65vh, 9px) clamp(8px, 0.85vw, 12px);
+    padding: clamp(5px, 0.7vh, 9px) clamp(8px, 0.85vw, 12px);
     line-height: 1.2;
   }
 
@@ -3005,8 +3029,8 @@ button:focus-visible {
   }
 
   .hse-board .hb-rec-avatar {
-    width: clamp(50px, 7.5vh, 80px);
-    height: clamp(50px, 7.5vh, 80px);
+    width: clamp(52px, 7.8vh, 82px);
+    height: clamp(52px, 7.8vh, 82px);
   }
 }
 
