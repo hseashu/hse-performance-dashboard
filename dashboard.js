@@ -229,6 +229,39 @@ async function render(data, options = {}) {
     ];
     const emgHTML = emgList.map(e => `<div><strong>${escapeHTML(e.label)}:</strong> ${escapeHTML(e.value)}</div>`).join("");
 
+    // HSE Activity Plan (Today & Tomorrow from dashboard.get)
+    const plan = data.activityPlan || {};
+    const fmtPlanDate = (iso) => {
+      const m = String(iso || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      return m ? `${m[3]}-${m[2]}-${m[1]}` : (iso || "");
+    };
+    const todayDateLabel = plan.todayDate ? fmtPlanDate(plan.todayDate) : "Today";
+    const tomorrowDateLabel = plan.tomorrowDate ? fmtPlanDate(plan.tomorrowDate) : "Tomorrow";
+    const todayPlan = Array.isArray(plan.today) ? plan.today : [];
+    const tomorrowPlan = Array.isArray(plan.tomorrow) ? plan.tomorrow : [];
+
+    const buildPlanRows = (label, dateStr, items, emptyMsg) => {
+      if (!items.length) {
+        return `
+          <tr>
+            <td class="hb-plan-date"><strong>${label}</strong><br><small>${escapeHTML(dateStr)}</small></td>
+            <td colspan="2" class="hb-plan-empty">${escapeHTML(emptyMsg)}</td>
+          </tr>
+        `;
+      }
+      return items.map((item, idx) => `
+        <tr>
+          <td class="hb-plan-date">${idx === 0 ? `<strong>${label}</strong><br><small>${escapeHTML(dateStr)}</small>` : `<small>${escapeHTML(dateStr)}</small>`}</td>
+          <td class="hb-plan-desc">${escapeHTML(item.activityDescription || "")}</td>
+          <td class="hb-plan-rem">${escapeHTML(item.remarks || "—")}</td>
+        </tr>
+      `).join("");
+    };
+
+    const planRowsHTML =
+      buildPlanRows("Today", todayDateLabel, todayPlan, "No activity planned for today.") +
+      buildPlanRows("Tomorrow", tomorrowDateLabel, tomorrowPlan, "No activity planned for tomorrow.");
+
     // Icons mapping
     const icons = {
       fatality: "💀", lti: "🚑", mtc: "🏥", fac: "➕", near_miss: "⚠️", unsafe: "🛑",
@@ -372,6 +405,24 @@ async function render(data, options = {}) {
               <div class="hb-bar-wrap" style="padding: 8px;">
                 <div class="hb-bar-head"><span>Current Month Progress</span><span>${mClosurePct}%</span></div>
                 <div class="hb-bar"><div class="fill" style="width:${mClosurePct}%"></div></div>
+              </div>
+            </div>
+
+            <div class="hb-panel hb-plan-panel">
+              <div class="hb-panel-title">HSE Activity Plan</div>
+              <div class="hb-plan-scroll">
+                <table class="hb-table hb-plan-table">
+                  <thead>
+                    <tr>
+                      <th>Date</th>
+                      <th>Activity Description</th>
+                      <th>Remarks</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${planRowsHTML}
+                  </tbody>
+                </table>
               </div>
             </div>
           </div>
