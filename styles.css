@@ -2820,3 +2820,198 @@ button:focus-visible {
     grid-template-columns: 1fr;
   }
 }
+/* ================================================
+   RESPONSIVE FULLSCREEN FIT (ALL SCREEN SIZES)
+================================================ */
+@media (min-width: 901px) {
+  .hse-board {
+    height: calc(100vh - 90px);
+    min-height: 520px;
+  }
+
+  body.is-fullscreen .hse-board {
+    height: 100vh !important;
+    min-height: 0 !important;
+  }
+
+  .hse-board .hb-header {
+    padding: clamp(4px, 0.7vh, 8px) clamp(12px, 1.2vw, 18px);
+  }
+
+  .hse-board .hb-logo {
+    max-height: clamp(32px, 5vh, 52px);
+  }
+
+  .hse-board .hb-logo.landscape {
+    height: clamp(32px, 5vh, 54px);
+    max-height: clamp(32px, 5vh, 54px);
+    width: auto;
+  }
+
+  .hse-board .hb-logo.portrait {
+    height: clamp(36px, 5.4vh, 58px);
+    width: auto;
+  }
+
+  .hse-board .hb-subheader {
+    padding: clamp(3px, 0.45vh, 6px) 10px;
+    font-size: clamp(10px, 1.25vh, 13px);
+  }
+
+  .hse-board .hb-grid {
+    grid-template-columns: 1.22fr 1fr 1fr;
+    grid-template-rows: minmax(0, 1fr);
+    gap: clamp(5px, 0.85vh, 10px);
+    padding: clamp(5px, 0.85vh, 10px);
+    min-height: 0;
+  }
+
+  .hse-board .hb-col {
+    gap: clamp(5px, 0.85vh, 10px);
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .hse-board .hb-panel {
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  /* Column 1: Safe Manhours + HSE Statistics (6 rows) + Training View (3 rows) */
+  .hse-board .hb-manhours-wrap {
+    gap: clamp(6px, 0.8vw, 10px);
+    flex: 0 0 auto;
+  }
+
+  .hse-board .hb-mh-card {
+    padding: clamp(6px, 1vh, 14px) clamp(8px, 0.9vw, 12px);
+  }
+
+  .hse-board .hb-mh-shield {
+    width: clamp(24px, 3.4vh, 38px);
+    height: clamp(26px, 3.8vh, 42px);
+    margin: 0 auto clamp(2px, 0.45vh, 6px);
+  }
+
+  .hse-board .hb-mh-title {
+    font-size: clamp(9px, 1.15vh, 12px);
+    line-height: 1.15;
+  }
+
+  .hse-board .hb-mh-val {
+    font-size: clamp(18px, 2.9vh, 28px);
+    line-height: 1.1;
+    margin: clamp(1px, 0.3vh, 4px) 0;
+  }
+
+  .hse-board .hb-mh-sub {
+    font-size: clamp(9px, 1.1vh, 11px);
+    padding: clamp(2px, 0.4vh, 5px) 8px;
+    margin-top: clamp(2px, 0.4vh, 5px);
+  }
+
+  .hse-board .hb-stats-panel {
+    flex: 1.95 1 0%;
+    min-height: 0;
+  }
+
+  .hse-board .hb-training-panel {
+    flex: 1 1 0%;
+    min-height: 0;
+  }
+
+  /* Column 2: HSE Activities + Observation View + HSE Activity Plan */
+  .hse-board .hb-col:nth-child(2) > .hb-panel:nth-child(1) {
+    flex: 0.85 1 0%;
+    min-height: 0;
+  }
+
+  .hse-board .hb-col:nth-child(2) > .hb-panel:nth-child(2) {
+    flex: 1 1 0%;
+    min-height: 0;
+  }
+
+  .hse-board .hb-col:nth-child(2) > .hb-panel:nth-child(3) {
+    flex: 1.15 1 0%;
+    min-height: 0;
+  }
+
+  /* Column 3: Safety Recognition + Emergency Contacts + Message For Every Life */
+  .hse-board .hb-recognition-panel {
+    flex: 1.2 1 0%;
+    min-height: 0;
+  }
+
+  .hse-board .hb-emergency-panel {
+    flex: 0 0 auto;
+    min-height: 0;
+    max-height: none;
+  }
+
+  .hse-board .hb-msg-panel {
+    flex: 1.15 1 0%;
+    min-height: 0;
+  }
+
+  /* Panel Headers & Tables */
+  .hse-board .hb-panel-title {
+    font-size: clamp(11px, 1.45vh, 15px);
+    padding: clamp(5px, 0.75vh, 9px) clamp(10px, 1vw, 14px);
+    line-height: 1.2;
+  }
+
+  .hse-board .hb-table {
+    flex: 1 1 auto;
+    height: auto !important;
+    min-height: 0;
+    width: 100%;
+  }
+
+  .hse-board .hb-table thead th {
+    font-size: clamp(8.5px, 1.05vh, 11px) !important;
+    padding: clamp(3px, 0.5vh, 7px) clamp(6px, 0.75vw, 12px) !important;
+    line-height: 1.15;
+  }
+
+  .hse-board .hb-table tbody td {
+    font-size: clamp(9.5px, 1.3vh, 13.5px) !important;
+    padding: clamp(2px, 0.45vh, 6px) clamp(6px, 0.75vw, 12px) !important;
+    line-height: 1.15;
+  }
+
+  .hse-board .hb-num {
+    padding: clamp(1px, 0.25vh, 3px) clamp(6px, 0.65vw, 10px);
+    font-size: clamp(9.5px, 1.28vh, 13px);
+    line-height: 1.2;
+  }
+
+  /* Emergency Contacts */
+  .hse-board .hb-emg-grid {
+    padding: clamp(5px, 0.75vh, 10px) clamp(8px, 0.85vw, 12px);
+    gap: clamp(5px, 0.65vh, 8px);
+    align-content: start;
+  }
+
+  .hse-board .hb-emg-grid > * {
+    padding: clamp(5px, 0.65vh, 9px) clamp(8px, 0.85vw, 12px);
+    line-height: 1.2;
+  }
+
+  /* Flip Stages & Avatar Bounds */
+  .hse-board .hb-rec-stage,
+  .hse-board .hb-plan-stage,
+  .hse-board .hb-msg-stage {
+    min-height: 0;
+  }
+
+  .hse-board .hb-rec-avatar {
+    width: clamp(50px, 7.5vh, 80px);
+    height: clamp(50px, 7.5vh, 80px);
+  }
+}
+
+@media (min-width: 1100px) {
+  .hse-board .hb-table tbody td:first-child {
+    white-space: nowrap;
+  }
+}
