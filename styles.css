@@ -1914,6 +1914,16 @@ body.is-fullscreen .hb-refresh-btn { display: none !important; }
   transform: rotateX(85deg);
   opacity: 0.2;
 }
+.hb-rec-stage {
+  perspective: 900px;
+  transition: transform 0.22s ease, opacity 0.22s ease;
+  transform: rotateY(0deg);
+  opacity: 1;
+}
+.hb-rec-stage.is-flipping {
+  transform: rotateY(85deg);
+  opacity: 0.2;
+}
 .hb-plan-cards {
   width: 100%;
   display: grid;
