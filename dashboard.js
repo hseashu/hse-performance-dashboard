@@ -29,6 +29,7 @@ let dashSettings = {};
  let fsListenerBound = false;
   let planFlipTimer = null;
   let recFlipTimer = null;
+  let msgFlipTimer = null;
 
   function clearPlanFlipTimer() {
     if (planFlipTimer) {
@@ -41,6 +42,13 @@ let dashSettings = {};
     if (recFlipTimer) {
       clearInterval(recFlipTimer);
       recFlipTimer = null;
+    }
+  }
+
+  function clearMsgFlipTimer() {
+    if (msgFlipTimer) {
+      clearInterval(msgFlipTimer);
+      msgFlipTimer = null;
     }
   }
 
@@ -232,11 +240,64 @@ async function render(data, options = {}) {
     const board = $("dashboard-page");
     if (!board) return;
 
-    // Key Safety Message (Image or Text)
-    const keyMsg = dashSettings.key_message || {};
-      const keyMsgHTML = keyMsg.image 
-      ? `<img src="${keyMsg.image}" />`
-      : `<div class="hb-msg-text">${escapeHTML(keyMsg.value || "Work Safe, Go Home Safe")}</div>`;
+    // A Message For Every Life (Part 2: static if <= 1, 5s 3D flip if >= 2)
+    const rawKeyMsg = dashSettings.key_message;
+    let rawMsgList = [];
+    if (Array.isArray(rawKeyMsg)) {
+      rawMsgList = rawKeyMsg;
+    } else if (rawKeyMsg && typeof rawKeyMsg === "object") {
+      if (Array.isArray(rawKeyMsg.items)) rawMsgList = rawKeyMsg.items;
+      else if (Array.isArray(rawKeyMsg.list)) rawMsgList = rawKeyMsg.list;
+      else if (Array.isArray(rawKeyMsg.messages)) rawMsgList = rawKeyMsg.messages;
+      else if (Array.isArray(rawKeyMsg.images)) rawMsgList = rawKeyMsg.images;
+      else if (rawKeyMsg.image || rawKeyMsg.value) rawMsgList = [rawKeyMsg];
+    } else if (typeof rawKeyMsg === "string" && rawKeyMsg.trim()) {
+      rawMsgList = [rawKeyMsg.trim()];
+    }
+
+    const msgItems = rawMsgList.map(entry => {
+      if (typeof entry === "string") {
+        const s = entry.trim();
+        const isImg = s.startsWith("data:image/") || s.startsWith("http://") || s.startsWith("https://") || s.startsWith("/");
+        return isImg ? { image: s, text: "" } : { image: "", text: s };
+      }
+      if (entry && typeof entry === "object") {
+        return {
+          image: String(entry.image || entry.src || entry.url || entry.dataUrl || "").trim(),
+          text: String(entry.value || entry.text || entry.message || entry.caption || "").trim()
+        };
+      }
+      return null;
+    }).filter(item => item && (item.image || item.text));
+
+    const buildMsgFaceHTML = (item, idx, total) => {
+      const target = item || { image: "", text: "Work Safe, Go Home Safe" };
+      const badgeHTML = total >= 2 ? `<span class="hb-msg-badge">${idx + 1}/${total}</span>` : "";
+      if (target.image) {
+        return `
+          <div class="hb-msg-face-content">
+            ${badgeHTML}
+            <img src="${target.image}" alt="Safety message" />
+            ${target.text ? `<div class="hb-msg-overlay">${escapeHTML(target.text)}</div>` : ""}
+          </div>
+        `;
+      }
+      return `
+        <div class="hb-msg-face-content">
+          ${badgeHTML}
+          <div class="hb-msg-text">${escapeHTML(target.text || "Work Safe, Go Home Safe")}</div>
+        </div>
+      `;
+    };
+
+    const initialMsgHTML = msgItems.length >= 2
+      ? `
+        <div class="hb-msg-flip-inner" id="hb-msg-flip-inner">
+          <div class="hb-msg-face hb-msg-face-front">${buildMsgFaceHTML(msgItems[0], 0, msgItems.length)}</div>
+          <div class="hb-msg-face hb-msg-face-back">${buildMsgFaceHTML(msgItems[1], 1, msgItems.length)}</div>
+        </div>
+      `
+      : `<div class="hb-msg-static">${buildMsgFaceHTML(msgItems[0] || null, 0, msgItems.length)}</div>`;
 
     // Emergency Info (Dynamic from settings or default)
     const emgList = dashSettings.emergency_info?.value || [
@@ -247,8 +308,9 @@ async function render(data, options = {}) {
 
     clearPlanFlipTimer();
     clearRecFlipTimer();
+    clearMsgFlipTimer();
 
-    // Safety Recognition Cards (static if <= 1, 5s flip if > 1)
+    // Safety Recognition Cards (static if <= 1, 5s flip if > 1 — logic preserved)
     let recItems = [];
     if (Array.isArray(data.recognition?.list)) recItems = data.recognition.list;
     else if (data.recognition && data.recognition.Employee_Name) recItems = [data.recognition];
@@ -257,9 +319,9 @@ async function render(data, options = {}) {
     const buildRecCardHTML = (r, idx, total) => {
       if (!r) {
         return `
-          <div style="text-align:center;">
-            <div style="width:62px; height:62px; border-radius:50%; background:#e2ecf7; margin:0 auto; display:flex; align-items:center; justify-content:center; font-size:26px; color:#0e5aa7;">★</div>
-            <div style="font-size:12px; font-weight:700; margin-top:6px; color:#475467;">To be announced</div>
+          <div class="hb-rec-empty">
+            <div class="hb-rec-empty-icon">★</div>
+            <div class="hb-rec-empty-text">To be announced</div>
           </div>
         `;
       }
@@ -269,20 +331,19 @@ async function render(data, options = {}) {
       const contractor = String(r.Contractor || r.contractor || "").trim();
       const firstCh = name.charAt(0).toUpperCase();
       const letter = /^[A-Z0-9]$/.test(firstCh) ? firstCh : "★";
-      const avatarSize = 70;
 
       const avatarHTML = photo
-        ? `<img src="${escapeHTML(photo)}" alt="${escapeHTML(name)}" style="width:${avatarSize}px; height:${avatarSize}px; border-radius:50%; object-fit:cover; border:2px solid #d4af37; flex-shrink:0;" />`
-        : `<div style="width:${avatarSize}px; height:${avatarSize}px; border-radius:50%; background:#12345a; color:#ffffff; display:flex; align-items:center; justify-content:center; font-weight:800; font-size:30px; border:2px solid #d4af37; flex-shrink:0;">${escapeHTML(letter)}</div>`;
+        ? `<img src="${escapeHTML(photo)}" alt="${escapeHTML(name)}" class="hb-rec-avatar" />`
+        : `<div class="hb-rec-avatar hb-rec-avatar-letter">${escapeHTML(letter)}</div>`;
 
       return `
-        <div style="position:relative; display:flex; align-items:center; justify-content:center; gap:14px; width:100%; max-width:340px; padding:10px 14px; background:#f8fbff; border:1px solid #dce9f8; border-radius:10px; box-shadow:0 2px 6px rgba(18,52,90,0.06);">
-          ${total > 1 ? `<span style="position:absolute; top:6px; right:8px; font-size:10px; font-weight:700; color:#12345a; background:#dcebfa; padding:1px 7px; border-radius:999px;">★ ${idx + 1}/${total}</span>` : ""}
+        <div class="hb-rec-card">
+          ${total > 1 ? `<span class="hb-rec-badge">★ ${idx + 1}/${total}</span>` : ""}
           ${avatarHTML}
-          <div style="text-align:left; min-width:0; flex:1;">
-            <div style="font-size:14px; font-weight:800; color:#10243a; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHTML(name)}</div>
-            ${designation ? `<div style="font-size:12px; font-weight:600; color:#1e7a3d; margin-top:2px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHTML(designation)}</div>` : ""}
-            ${contractor ? `<div style="font-size:11px; color:#475467; margin-top:1px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHTML(contractor)}</div>` : ""}
+          <div class="hb-rec-meta">
+            <div class="hb-rec-name">${escapeHTML(name)}</div>
+            ${designation ? `<div class="hb-rec-desig">${escapeHTML(designation)}</div>` : ""}
+            ${contractor ? `<div class="hb-rec-dept">${escapeHTML(contractor)}</div>` : ""}
           </div>
         </div>
       `;
@@ -431,12 +492,12 @@ async function render(data, options = {}) {
               <table class="hb-table">
                 <thead><tr><th>Particulars</th><th>Entire Project</th><th>Current Month</th></tr></thead>
                 <tbody>
-                  <tr><td>${icons.fatality} Fatality</td><td class="val">${fmt(getV(oStats, ['Fatality']))}</td><td class="val">${fmt(getV(mStats, ['Fatality']))}</td></tr>
-                  <tr><td>${icons.lti} Lost Time Injury (LTI)</td><td class="val">${fmt(getV(oStats, ['LTI']))}</td><td class="val">${fmt(getV(mStats, ['LTI']))}</td></tr>
-                  <tr><td>${icons.mtc} Medical Treatment Case</td><td class="val">${fmt(getV(oStats, ['MTC']))}</td><td class="val">${fmt(getV(mStats, ['MTC']))}</td></tr>
-                  <tr><td>${icons.fac} First Aid Case</td><td class="val">${fmt(getV(oStats, ['FAC']))}</td><td class="val">${fmt(getV(mStats, ['FAC']))}</td></tr>
-                  <tr><td>${icons.near_miss} Near Miss</td><td class="val">${fmt(getV(oStats, ['Near_Miss']))}</td><td class="val">${fmt(getV(mStats, ['Near_Miss']))}</td></tr>
-                  <tr><td>${icons.unsafe} Unsafe Acts / Cond.</td><td class="val">${fmt(getV(oStats, ['Unsafe_Acts']) + getV(oStats, ['Unsafe_Conditions']))}</td><td class="val">${fmt(getV(mStats, ['Unsafe_Acts']) + getV(mStats, ['Unsafe_Conditions']))}</td></tr>
+                  <tr><td>${icons.fatality} Fatality</td><td class="val"><span class="hb-num hb-num-ok">${fmt(getV(oStats, ['Fatality']))}</span></td><td class="val"><span class="hb-num hb-num-ok">${fmt(getV(mStats, ['Fatality']))}</span></td></tr>
+                  <tr><td>${icons.lti} Lost Time Injury (LTI)</td><td class="val"><span class="hb-num hb-num-ok">${fmt(getV(oStats, ['LTI']))}</span></td><td class="val"><span class="hb-num hb-num-ok">${fmt(getV(mStats, ['LTI']))}</span></td></tr>
+                  <tr><td>${icons.mtc} Medical Treatment Case</td><td class="val"><span class="hb-num hb-num-ok">${fmt(getV(oStats, ['MTC']))}</span></td><td class="val"><span class="hb-num hb-num-ok">${fmt(getV(mStats, ['MTC']))}</span></td></tr>
+                  <tr><td>${icons.fac} First Aid Case</td><td class="val"><span class="hb-num hb-num-ok">${fmt(getV(oStats, ['FAC']))}</span></td><td class="val"><span class="hb-num hb-num-ok">${fmt(getV(mStats, ['FAC']))}</span></td></tr>
+                  <tr><td>${icons.near_miss} Near Miss</td><td class="val"><span class="hb-num hb-num-warn">${fmt(getV(oStats, ['Near_Miss']))}</span></td><td class="val"><span class="hb-num hb-num-warn">${fmt(getV(mStats, ['Near_Miss']))}</span></td></tr>
+                  <tr><td>${icons.unsafe} Unsafe Acts / Cond.</td><td class="val"><span class="hb-num hb-num-bad">${fmt(getV(oStats, ['Unsafe_Acts']) + getV(oStats, ['Unsafe_Conditions']))}</span></td><td class="val"><span class="hb-num hb-num-bad">${fmt(getV(mStats, ['Unsafe_Acts']) + getV(mStats, ['Unsafe_Conditions']))}</span></td></tr>
                 </tbody>
               </table>
             </div>
@@ -446,9 +507,9 @@ async function render(data, options = {}) {
               <table class="hb-table">
                 <thead><tr><th>Particulars</th><th>Entire Project</th><th>Current Month</th></tr></thead>
                 <tbody>
-                  <tr><td>${icons.training} Sessions</td><td class="val">${fmt(oTrain.sessions)}</td><td class="val">${fmt(mTrain.sessions)}</td></tr>
-                  <tr><td>Participants</td><td class="val">${fmt(oTrain.participants)}</td><td class="val">${fmt(mTrain.participants)}</td></tr>
-                  <tr><td>Hours</td><td class="val">${fmt(oTrain.hours)}</td><td class="val">${fmt(mTrain.hours)}</td></tr>
+                  <tr><td>${icons.training} Sessions</td><td class="val"><span class="hb-num hb-num-info">${fmt(oTrain.sessions)}</span></td><td class="val"><span class="hb-num hb-num-info">${fmt(mTrain.sessions)}</span></td></tr>
+                  <tr><td>Participants</td><td class="val"><span class="hb-num hb-num-info">${fmt(oTrain.participants)}</span></td><td class="val"><span class="hb-num hb-num-info">${fmt(mTrain.participants)}</span></td></tr>
+                  <tr><td>Hours</td><td class="val"><span class="hb-num hb-num-info">${fmt(oTrain.hours)}</span></td><td class="val"><span class="hb-num hb-num-info">${fmt(mTrain.hours)}</span></td></tr>
                 </tbody>
               </table>
             </div>
@@ -461,11 +522,11 @@ async function render(data, options = {}) {
               <table class="hb-table">
                 <thead><tr><th>Activity</th><th>Entire Project</th><th>Current Month</th></tr></thead>
                 <tbody>
-                  <tr><td>${icons.tbt} Toolbox Talks</td><td class="val">${fmt(getV(oAct, ['Toolbox Talks Conducted']))}</td><td class="val">${fmt(getV(mAct, ['Toolbox Talks Conducted']))}</td></tr>
-                  <tr><td>${icons.training} Safety Trainings</td><td class="val">${fmt(getV(oAct, ['Safety Trainings']))}</td><td class="val">${fmt(getV(mAct, ['Safety Trainings']))}</td></tr>
-                  <tr><td>${icons.inspection} Inspections</td><td class="val">${fmt(getV(oAct, ['Safety Inspections']))}</td><td class="val">${fmt(getV(mAct, ['Safety Inspections']))}</td></tr>
-                  <tr><td>${icons.audit} Audits</td><td class="val">${fmt(getV(oAct, ['Safety Audits']))}</td><td class="val">${fmt(getV(mAct, ['Safety Audits']))}</td></tr>
-                  <tr><td>${icons.drill} Emergency Drills</td><td class="val">${fmt(getV(oAct, ['Emergency Drills']))}</td><td class="val">${fmt(getV(mAct, ['Emergency Drills']))}</td></tr>
+                  <tr><td>${icons.tbt} Toolbox Talks</td><td class="val"><span class="hb-num hb-num-info">${fmt(getV(oAct, ['Toolbox Talks Conducted']))}</span></td><td class="val"><span class="hb-num hb-num-info">${fmt(getV(mAct, ['Toolbox Talks Conducted']))}</span></td></tr>
+                  <tr><td>${icons.training} Safety Trainings</td><td class="val"><span class="hb-num hb-num-info">${fmt(getV(oAct, ['Safety Trainings']))}</span></td><td class="val"><span class="hb-num hb-num-info">${fmt(getV(mAct, ['Safety Trainings']))}</span></td></tr>
+                  <tr><td>${icons.inspection} Inspections</td><td class="val"><span class="hb-num hb-num-info">${fmt(getV(oAct, ['Safety Inspections']))}</span></td><td class="val"><span class="hb-num hb-num-info">${fmt(getV(mAct, ['Safety Inspections']))}</span></td></tr>
+                  <tr><td>${icons.audit} Audits</td><td class="val"><span class="hb-num hb-num-info">${fmt(getV(oAct, ['Safety Audits']))}</span></td><td class="val"><span class="hb-num hb-num-info">${fmt(getV(mAct, ['Safety Audits']))}</span></td></tr>
+                  <tr><td>${icons.drill} Emergency Drills</td><td class="val"><span class="hb-num hb-num-info">${fmt(getV(oAct, ['Emergency Drills']))}</span></td><td class="val"><span class="hb-num hb-num-info">${fmt(getV(mAct, ['Emergency Drills']))}</span></td></tr>
                 </tbody>
               </table>
             </div>
@@ -475,12 +536,12 @@ async function render(data, options = {}) {
               <table class="hb-table">
                 <thead><tr><th>Metric</th><th>Entire Project</th><th>Current Month</th></tr></thead>
                 <tbody>
-                  <tr><td>Obs. Raised</td><td class="val">${fmt(oRaised)}</td><td class="val">${fmt(mRaised)}</td></tr>
-                  <tr><td>Obs. Closed</td><td class="val">${fmt(oClosed)}</td><td class="val">${fmt(mClosed)}</td></tr>
+                  <tr><td>Obs. Raised</td><td class="val"><span class="hb-num hb-num-bad">${fmt(oRaised)}</span></td><td class="val"><span class="hb-num hb-num-bad">${fmt(mRaised)}</span></td></tr>
+                  <tr><td>Obs. Closed</td><td class="val"><span class="hb-num hb-num-ok">${fmt(oClosed)}</span></td><td class="val"><span class="hb-num hb-num-ok">${fmt(mClosed)}</span></td></tr>
                   <tr>
                     <td>Closure %</td>
-                    <td class="val" style="color:#1e7a3d">${oClosurePct}%</td>
-                    <td class="val" style="color:#1e7a3d">${mClosurePct}%</td>
+                    <td class="val"><span class="hb-num hb-num-ok">${oClosurePct}%</span></td>
+                    <td class="val"><span class="hb-num hb-num-ok">${mClosurePct}%</span></td>
                   </tr>
                 </tbody>
               </table>
@@ -516,8 +577,8 @@ async function render(data, options = {}) {
 
             <div class="hb-panel hb-msg-panel">
               <div class="hb-panel-title">A Message For Every Life</div>
-              <div style="height:100%; display:flex; align-items:center; justify-content:center; padding:10px;">
-                ${keyMsgHTML}
+              <div class="hb-msg-stage" id="hb-msg-stage">
+                ${initialMsgHTML}
               </div>
             </div>
           </div>
@@ -595,11 +656,34 @@ async function render(data, options = {}) {
         }, 220);
       }, 5000);
     }
+
+    if (msgItems.length >= 2 && $("hb-msg-flip-inner")) {
+      let msgIdx = 0;
+      let msgDeg = 0;
+      msgFlipTimer = setInterval(() => {
+        const stage = $("hb-msg-stage");
+        const inner = $("hb-msg-flip-inner");
+        if (!stage || !inner || !document.body.contains(stage)) {
+          clearMsgFlipTimer();
+          return;
+        }
+        const nextIdx = (msgIdx + 1) % msgItems.length;
+        const nextShowFront = ((msgDeg / 180) % 2) !== 0;
+        const targetFace = inner.querySelector(nextShowFront ? ".hb-msg-face-front" : ".hb-msg-face-back");
+        if (targetFace) {
+          targetFace.innerHTML = buildMsgFaceHTML(msgItems[nextIdx], nextIdx, msgItems.length);
+        }
+        msgIdx = nextIdx;
+        msgDeg += 180;
+        inner.style.transform = `rotateY(${msgDeg}deg)`;
+      }, 5000);
+    }
   }
 
   function renderEmpty() {
     clearPlanFlipTimer();
     clearRecFlipTimer();
+    clearMsgFlipTimer();
     const board = $("dashboard-page");
     if (board) board.innerHTML = `<p style="padding:20px;text-align:center;">No dashboard data available. Please select a site.</p>`;
   }
@@ -607,6 +691,7 @@ async function render(data, options = {}) {
 function reset() {
     clearPlanFlipTimer();
     clearRecFlipTimer();
+    clearMsgFlipTimer();
     dashSettings = {};
     brandLogos = { left: null, right: null };
     assetHashes = { left: "", right: "", key_message: "" };
