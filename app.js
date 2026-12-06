@@ -906,6 +906,7 @@ function navigateTo(page) {
     const titles = {
     dashboard: ["Dashboard", "HSE Performance Overview"],
     "data-entry": ["Daily Data Entry", "Daily HSE reporting"],
+    "monthly-activity": ["Monthly Activity", "Monthly HSE activity schedule & upload"],
     "training-topics": ["Training Topics", "Manage training dropdown options"],
     incidents: ["Incident Management", "Incident records and actions"],
     recognition: ["Safety Recognition", "Safety performer management"],
@@ -972,7 +973,22 @@ function navigateTo(page) {
           '<p class="message error">User management module not loaded.</p>';
       }
     }
+  if (page === "monthly-activity") {
+      if (window.__hseMonthlyActivity) {
+        window.__hseMonthlyActivity().render();
+      } else {
+        $("other-page-content").innerHTML =
+          '<p class="message error">Monthly activity module not loaded.</p>';
+      }
+    }
   if (page === "recognition") {
+      if (window.__hseRecognition) {
+        window.__hseRecognition().render();
+      } else {
+        $("other-page-content").innerHTML =
+          '<p class="message error">Safety recognition module not loaded.</p>';
+      }
+    }
       if (window.__hseRecognition) {
         window.__hseRecognition().render();
       } else {
