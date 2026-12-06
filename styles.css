@@ -1899,14 +1899,79 @@ body.is-fullscreen .hb-refresh-btn { display: none !important; }
 .hb-act-panel { flex: 1.05; }
 .hb-comp-panel { flex: 0.95; }
 .hb-plan-panel { flex: 1.1; }
-.hb-plan-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
-.hb-plan-table { flex: none; height: auto; min-width: 0; }
-.hb-plan-table td { vertical-align: top; padding: 4px 6px; font-size: clamp(9px, 0.8vw, 11px) !important; }
-.hb-plan-date { width: 23%; white-space: nowrap; color: #12345a; }
-.hb-plan-date small { font-weight: 600; color: #475467; }
-.hb-plan-desc { width: 47%; font-weight: 600 !important; color: #10243a; white-space: normal; }
-.hb-plan-rem { width: 30%; font-weight: 400 !important; color: #475467; white-space: normal; }
-.hb-plan-empty { font-weight: 400 !important; font-style: italic; color: #667085; }
+.hb-plan-stage {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 8px;
+  display: flex;
+  overflow-y: auto;
+  perspective: 900px;
+  transition: transform 0.22s ease, opacity 0.22s ease;
+  transform: rotateX(0deg);
+  opacity: 1;
+}
+.hb-plan-stage.is-flipping {
+  transform: rotateX(85deg);
+  opacity: 0.2;
+}
+.hb-plan-cards {
+  width: 100%;
+  display: grid;
+  gap: 8px;
+  align-content: stretch;
+}
+.hb-plan-cards.count-1 { grid-template-columns: 1fr; }
+.hb-plan-cards.count-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.hb-plan-cards.count-multi { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
+.hb-plan-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  padding: 10px 10px 8px;
+  border-radius: 10px;
+  border: 1px solid #c8dcf5;
+  background: linear-gradient(160deg, #f5f9ff 0%, #eaf3ff 100%);
+  box-shadow: 0 2px 6px rgba(18, 52, 90, 0.07);
+  min-height: 0;
+  overflow: hidden;
+}
+.hb-plan-card.is-tomorrow {
+  border-color: #bfe8d4;
+  background: linear-gradient(160deg, #f3fcf7 0%, #e5f7ee 100%);
+}
+.hb-plan-card-badge {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.7px;
+  background: #12345a;
+  color: #ffffff;
+  margin-bottom: 6px;
+  flex-shrink: 0;
+}
+.hb-plan-card.is-tomorrow .hb-plan-card-badge {
+  background: #16865b;
+}
+.hb-plan-card-badge span {
+  font-weight: 600;
+  opacity: 0.9;
+}
+.hb-plan-card-text {
+  font-weight: 700;
+  line-height: 1.3;
+  color: #10243a;
+  overflow-wrap: anywhere;
+}
+.hb-plan-card-text.is-empty {
+  font-size: 12px;
+  font-weight: 600;
+  font-style: italic;
+  color: #64748b;
+}
 .hb-recognition-panel { flex: 3; }
 .hb-emergency-panel { flex: 0 0 auto; min-height: 100px; max-height: 150px; }
 .hb-msg-panel { flex: 2; }
