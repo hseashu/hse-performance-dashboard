@@ -2931,24 +2931,24 @@ button:focus-visible {
     min-height: 0;
   }
 
-  /* Column 2: HSE Activities (taller rows) + Observation View + HSE Activity Plan (compact) */
+  /* Column 2: HSE Activities + Observation View + HSE Activity Plan */
   .hse-board .hb-col:nth-child(2) > .hb-panel:nth-child(1) {
-    flex: 0.95 1 0%;
+    flex: 0.86 1 0%;
     min-height: 0;
   }
 
   .hse-board .hb-col:nth-child(2) > .hb-panel:nth-child(2) {
-    flex: 1.12 1 0%;
+    flex: 1.15 1 0%;
     min-height: 0;
   }
 
   .hse-board .hb-col:nth-child(2) > .hb-panel:nth-child(3) {
-    flex: 0.9 1 0%;
+    flex: 0.94 1 0%;
     min-height: 0;
   }
 
   .hse-board .hb-col:nth-child(2) > .hb-panel:nth-child(1) .hb-table tbody td {
-    padding: clamp(8px, 1.35vh, 16px) clamp(8px, 0.85vw, 13px) !important;
+    padding: clamp(6px, 1.05vh, 13px) clamp(8px, 0.85vw, 13px) !important;
   }
 
   .hse-board .hb-col:nth-child(2) > .hb-panel:nth-child(2) .hb-table tbody td,
