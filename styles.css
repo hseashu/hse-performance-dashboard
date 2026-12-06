@@ -2832,6 +2832,18 @@ button:focus-visible {
   width: auto !important;
 }
 
+body.is-fullscreen .hb-header-text p {
+  display: block !important;
+  margin: 2px auto 0 !important;
+  font-size: clamp(10px, 1.15vh, 12.5px) !important;
+  line-height: 1.2 !important;
+  opacity: 0.9;
+  max-width: min(56vw, 720px);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 @media (min-width: 901px) {
   .hse-board {
     height: calc(100vh - 90px);
