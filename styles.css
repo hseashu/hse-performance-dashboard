@@ -2823,6 +2823,10 @@ button:focus-visible {
 /* ================================================
    RESPONSIVE FULLSCREEN FIT (ALL SCREEN SIZES)
 ================================================ */
+.hse-board .hb-header-side.left-side .hb-logo {
+  border-radius: 0 !important;
+}
+
 @media (min-width: 901px) {
   .hse-board {
     height: calc(100vh - 90px);
@@ -2931,29 +2935,20 @@ button:focus-visible {
     min-height: 0;
   }
 
-  /* Column 2: HSE Activities + Observation View + HSE Activity Plan */
+  /* Column 2: HSE Activities (5 rows) + Observation View (3 rows) + HSE Activity Plan */
   .hse-board .hb-col:nth-child(2) > .hb-panel:nth-child(1) {
-    flex: 0.86 1 0%;
+    flex: 1.45 1 0%;
     min-height: 0;
   }
 
   .hse-board .hb-col:nth-child(2) > .hb-panel:nth-child(2) {
-    flex: 1.15 1 0%;
+    flex: 1 1 0%;
     min-height: 0;
   }
 
   .hse-board .hb-col:nth-child(2) > .hb-panel:nth-child(3) {
-    flex: 0.94 1 0%;
+    flex: 0.95 1 0%;
     min-height: 0;
-  }
-
-  .hse-board .hb-col:nth-child(2) > .hb-panel:nth-child(1) .hb-table tbody td {
-    padding: clamp(6px, 1.05vh, 13px) clamp(8px, 0.85vw, 13px) !important;
-  }
-
-  .hse-board .hb-col:nth-child(2) > .hb-panel:nth-child(2) .hb-table tbody td,
-  .hse-board .hb-training-panel .hb-table tbody td {
-    padding: clamp(5px, 0.85vh, 10px) clamp(7px, 0.8vw, 12px) !important;
   }
 
   .hse-board .hb-col:nth-child(2) > .hb-panel:nth-child(3) .hb-plan-stage {
@@ -2979,8 +2974,8 @@ button:focus-visible {
 
   /* Panel Headers & Tables */
   .hse-board .hb-panel-title {
-    font-size: clamp(11.5px, 1.5vh, 15px);
-    padding: clamp(5px, 0.75vh, 9px) clamp(10px, 1vw, 14px);
+    font-size: clamp(11.5px, 1.45vh, 15px);
+    padding: clamp(4px, 0.65vh, 8px) clamp(10px, 1vw, 14px);
     line-height: 1.2;
   }
 
@@ -2992,20 +2987,20 @@ button:focus-visible {
   }
 
   .hse-board .hb-table thead th {
-    font-size: clamp(10.5px, 1.35vh, 13px) !important;
-    padding: clamp(4px, 0.6vh, 8px) clamp(6px, 0.75vw, 12px) !important;
+    font-size: clamp(10.5px, 1.3vh, 13px) !important;
+    padding: clamp(3px, 0.48vh, 6px) clamp(6px, 0.75vw, 12px) !important;
     line-height: 1.15;
   }
 
   .hse-board .hb-table tbody td {
-    font-size: clamp(12px, 1.7vh, 16px) !important;
-    padding: clamp(3px, 0.5vh, 7px) clamp(6px, 0.75vw, 12px) !important;
+    font-size: clamp(12px, 1.65vh, 16px) !important;
+    padding: clamp(2px, 0.42vh, 6px) clamp(6px, 0.75vw, 12px) !important;
     line-height: 1.15;
   }
 
   .hse-board .hb-num {
-    padding: clamp(2px, 0.3vh, 4px) clamp(7px, 0.7vw, 11px);
-    font-size: clamp(12px, 1.65vh, 15.5px);
+    padding: clamp(1px, 0.22vh, 3px) clamp(7px, 0.7vw, 11px);
+    font-size: clamp(12px, 1.6vh, 15.5px);
     line-height: 1.2;
   }
 
