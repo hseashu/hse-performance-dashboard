@@ -2824,7 +2824,12 @@ button:focus-visible {
    RESPONSIVE FULLSCREEN FIT (ALL SCREEN SIZES)
 ================================================ */
 .hse-board .hb-header-side.left-side .hb-logo {
+  background: transparent !important;
+  padding: 0 !important;
+  border: none !important;
+  box-shadow: none !important;
   border-radius: 0 !important;
+  width: auto !important;
 }
 
 @media (min-width: 901px) {
