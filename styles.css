@@ -1896,6 +1896,17 @@ body.is-fullscreen .hb-refresh-btn { display: none !important; }
 .hb-col { display: flex; flex-direction: column; gap: 6px; height: 100%; min-height: 0; }
 .hb-stats-panel { flex: 1.75; }
 .hb-training-panel { flex: 1; }
+.hb-act-panel { flex: 1.05; }
+.hb-comp-panel { flex: 0.95; }
+.hb-plan-panel { flex: 1.1; }
+.hb-plan-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.hb-plan-table { flex: none; height: auto; min-width: 0; }
+.hb-plan-table td { vertical-align: top; padding: 4px 6px; font-size: clamp(9px, 0.8vw, 11px) !important; }
+.hb-plan-date { width: 23%; white-space: nowrap; color: #12345a; }
+.hb-plan-date small { font-weight: 600; color: #475467; }
+.hb-plan-desc { width: 47%; font-weight: 600 !important; color: #10243a; white-space: normal; }
+.hb-plan-rem { width: 30%; font-weight: 400 !important; color: #475467; white-space: normal; }
+.hb-plan-empty { font-weight: 400 !important; font-style: italic; color: #667085; }
 .hb-recognition-panel { flex: 3; }
 .hb-emergency-panel { flex: 0 0 auto; min-height: 100px; max-height: 150px; }
 .hb-msg-panel { flex: 2; }
