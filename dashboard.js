@@ -30,6 +30,7 @@ let dashSettings = {};
   let planFlipTimer = null;
   let recFlipTimer = null;
   let msgFlipTimer = null;
+  let mhFlipTimer = null;
 
   function clearPlanFlipTimer() {
     if (planFlipTimer) {
@@ -49,6 +50,13 @@ let dashSettings = {};
     if (msgFlipTimer) {
       clearInterval(msgFlipTimer);
       msgFlipTimer = null;
+    }
+  }
+
+  function clearMhFlipTimer() {
+    if (mhFlipTimer) {
+      clearInterval(mhFlipTimer);
+      mhFlipTimer = null;
     }
   }
 
@@ -227,6 +235,8 @@ async function render(data, options = {}) {
 
     const mManhours = getV(mStats, ['Daily_Manhours', 'Manhours']) || 0;
     const oManhours = getV(oStats, ['Daily_Manhours', 'Manhours']) || 0;
+    const mMandays = getV(mStats, ['Manpower', 'Mandays']) || 0;
+    const oMandays = getV(oStats, ['Manpower', 'Mandays']) || 0;
     const siteName = data.site?.siteName || state.selectedSite || "Project Site";
     const monthStr = data.period?.currentMonth || "";
 
@@ -445,44 +455,73 @@ async function render(data, options = {}) {
           <div class="hb-col">
  <div class="hb-manhours-wrap">
 
-  <!-- THIS MONTH CARD -->
-  <div class="hb-mh-card">
+  <!-- THIS MONTH CARD (SAFE MANHOURS <-> MANDAYS) -->
+  <div class="hb-mh-flip-card">
+    <div class="hb-mh-flip-inner" id="hb-mh-month-inner">
+      <div class="hb-mh-card hb-mh-face hb-mh-face-front">
+        <svg class="hb-mh-shield" viewBox="0 0 64 72">
+          <path d="M32 3 L57 13 V33 Q55 53 32 68 Q9 53 7 33 V13 Z"
+            fill="#12345A" stroke="#12345A" stroke-width="2"/>
+          <path d="M32 11 L50 18 V33 Q48 48 32 59 Q16 48 14 33 V18 Z"
+            fill="#EAF4FF"/>
+          <circle cx="43" cy="48" r="12" fill="#16A34A"/>
+          <path d="M36 48 L41 53 L50 43"
+            fill="none" stroke="#FFFFFF" stroke-width="3.5"
+            stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <div class="hb-mh-title">Safe Manhours</div>
+        <div class="hb-mh-val">${fmt(mManhours)}</div>
+        <div class="hb-mh-sub">This Month</div>
+      </div>
 
-    <svg class="hb-mh-shield" viewBox="0 0 64 72">
-      <path d="M32 3 L57 13 V33 Q55 53 32 68 Q9 53 7 33 V13 Z"
-        fill="#12345A" stroke="#12345A" stroke-width="2"/>
-      <path d="M32 11 L50 18 V33 Q48 48 32 59 Q16 48 14 33 V18 Z"
-        fill="#EAF4FF"/>
-      <circle cx="43" cy="48" r="12" fill="#16A34A"/>
-      <path d="M36 48 L41 53 L50 43"
-        fill="none" stroke="#FFFFFF" stroke-width="3.5"
-        stroke-linecap="round" stroke-linejoin="round"/>
-    </svg>
-
-    <div class="hb-mh-title">Safe Manhours</div>
-    <div class="hb-mh-val">${fmt(mManhours)}</div>
-    <div class="hb-mh-sub">This Month</div>
-
+      <div class="hb-mh-card hb-mh-face hb-mh-face-back">
+        <svg class="hb-mh-shield" viewBox="0 0 64 72">
+          <circle cx="32" cy="22" r="10" fill="#12345A"/>
+          <path d="M14 54 Q14 37 32 37 Q50 37 50 54 Z" fill="#12345A"/>
+          <circle cx="15" cy="27" r="6.5" fill="#12345A" opacity="0.6"/>
+          <path d="M5 54 Q5 41 17 41" fill="none" stroke="#12345A" stroke-width="4" stroke-linecap="round" opacity="0.6"/>
+          <circle cx="49" cy="27" r="6.5" fill="#12345A" opacity="0.6"/>
+          <path d="M59 54 Q59 41 47 41" fill="none" stroke="#12345A" stroke-width="4" stroke-linecap="round" opacity="0.6"/>
+        </svg>
+        <div class="hb-mh-title">Mandays</div>
+        <div class="hb-mh-val">${fmt(mMandays)}</div>
+        <div class="hb-mh-sub">This Month</div>
+      </div>
+    </div>
   </div>
 
-  <!-- ENTIRE PROJECT CARD -->
-  <div class="hb-mh-card blue">
+  <!-- ENTIRE PROJECT CARD (SAFE MANHOURS <-> MANDAYS) -->
+  <div class="hb-mh-flip-card">
+    <div class="hb-mh-flip-inner" id="hb-mh-overall-inner">
+      <div class="hb-mh-card blue hb-mh-face hb-mh-face-front">
+        <svg class="hb-mh-shield" viewBox="0 0 64 72">
+          <path d="M32 3 L57 13 V33 Q55 53 32 68 Q9 53 7 33 V13 Z"
+            fill="none" stroke="#FFFFFF" stroke-width="3"/>
+          <path d="M32 11 L50 18 V33 Q48 48 32 59 Q16 48 14 33 V18 Z"
+            fill="#FFFFFF" opacity="0.18"/>
+          <circle cx="43" cy="48" r="12" fill="#16A34A"/>
+          <path d="M36 48 L41 53 L50 43"
+            fill="none" stroke="#FFFFFF" stroke-width="3.5"
+            stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <div class="hb-mh-title">Safe Manhours</div>
+        <div class="hb-mh-val">${fmt(oManhours)}</div>
+        <div class="hb-mh-sub">Entire Project</div>
+      </div>
 
-    <svg class="hb-mh-shield" viewBox="0 0 64 72">
-      <path d="M32 3 L57 13 V33 Q55 53 32 68 Q9 53 7 33 V13 Z"
-        fill="none" stroke="#FFFFFF" stroke-width="3"/>
-      <path d="M32 11 L50 18 V33 Q48 48 32 59 Q16 48 14 33 V18 Z"
-        fill="#FFFFFF" opacity="0.18"/>
-      <circle cx="43" cy="48" r="12" fill="#16A34A"/>
-      <path d="M36 48 L41 53 L50 43"
-        fill="none" stroke="#FFFFFF" stroke-width="3.5"
-        stroke-linecap="round" stroke-linejoin="round"/>
-    </svg>
-
-    <div class="hb-mh-title">Safe Manhours</div>
-    <div class="hb-mh-val">${fmt(oManhours)}</div>
-    <div class="hb-mh-sub">Entire Project</div>
-
+      <div class="hb-mh-card blue hb-mh-face hb-mh-face-back">
+        <svg class="hb-mh-shield" viewBox="0 0 64 72">
+          <circle cx="32" cy="22" r="10" fill="none" stroke="#FFFFFF" stroke-width="3"/>
+          <circle cx="32" cy="22" r="10" fill="#FFFFFF" opacity="0.18"/>
+          <path d="M14 54 Q14 37 32 37 Q50 37 50 54 Z" fill="#FFFFFF" opacity="0.22" stroke="#FFFFFF" stroke-width="3" stroke-linejoin="round"/>
+          <circle cx="15" cy="27" r="6" fill="none" stroke="#FFFFFF" stroke-width="2.5" opacity="0.85"/>
+          <circle cx="49" cy="27" r="6" fill="none" stroke="#FFFFFF" stroke-width="2.5" opacity="0.85"/>
+        </svg>
+        <div class="hb-mh-title">Mandays</div>
+        <div class="hb-mh-val">${fmt(oMandays)}</div>
+        <div class="hb-mh-sub">Entire Project</div>
+      </div>
+    </div>
   </div>
 
 </div>
@@ -678,12 +717,28 @@ async function render(data, options = {}) {
         inner.style.transform = `rotateY(${msgDeg}deg)`;
       }, 5000);
     }
-  }
 
-  function renderEmpty() {
+    clearMhFlipTimer();
+    if ($("hb-mh-month-inner") && $("hb-mh-overall-inner")) {
+      let mhDeg = 0;
+      mhFlipTimer = setInterval(() => {
+        const mInner = $("hb-mh-month-inner");
+        const oInner = $("hb-mh-overall-inner");
+        if (!mInner || !oInner || !document.body.contains(mInner)) {
+          clearMhFlipTimer();
+          return;
+        }
+        mhDeg += 180;
+        mInner.style.transform = `rotateY(${mhDeg}deg)`;
+        oInner.style.transform = `rotateY(${mhDeg}deg)`;
+      }, 5000);
+    }
+  }
+function renderEmpty() {
     clearPlanFlipTimer();
     clearRecFlipTimer();
     clearMsgFlipTimer();
+    clearMhFlipTimer();
     const board = $("dashboard-page");
     if (board) board.innerHTML = `<p style="padding:20px;text-align:center;">No dashboard data available. Please select a site.</p>`;
   }
@@ -692,6 +747,7 @@ function reset() {
     clearPlanFlipTimer();
     clearRecFlipTimer();
     clearMsgFlipTimer();
+    clearMhFlipTimer();
     dashSettings = {};
     brandLogos = { left: null, right: null };
     assetHashes = { left: "", right: "", key_message: "" };
