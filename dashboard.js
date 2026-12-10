@@ -35,7 +35,7 @@ let dashSettings = {};
   let tvClockTimer = null;
   let tvSlideIndex = 0;
   let tvPaused = false;
-  const TV_SLIDE_MS = 10000;
+  const TV_SLIDE_MS = 15000;
 
   function clearPlanFlipTimer() {
     if (planFlipTimer) {
