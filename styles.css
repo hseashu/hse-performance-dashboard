@@ -3231,7 +3231,7 @@ body.is-fullscreen .hse-board.tv-slide-0 .hb-grid {
 }
 
 .hb-tv-progress-fill.is-running {
-  animation: hbTvProgress 10s linear forwards;
+  animation: hbTvProgress 15s linear forwards;
 }
 
 .hb-tv-progress-fill.is-paused {
