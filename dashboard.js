@@ -21,8 +21,11 @@ function dashModule() {
 
 let dashSettings = {};
   let brandLogos = { left: null, right: null };
-  let assetHashes = { left: "", right: "", key_message: "" };
+  let assetHashes = { left: "", right: "", key_message: "", kmItems: {} };
   let recPhotoCache = {};
+  let tvMsgIndex = -1;
+  let currentMsgItems = [];
+  let renderMsgFaceFn = null;
   let assetsLoaded = false;
   let assetsPromise = null;
  let isRefreshing = false;
@@ -125,8 +128,25 @@ let dashSettings = {};
     const totalSlides = 1 + slides.length;
     if (!boardRoot || !dots.length) return;
 
+    const prevSlideIndex = tvSlideIndex;
     tvSlideIndex = ((index % totalSlides) + totalSlides) % totalSlides;
     boardRoot.classList.toggle("tv-slide-0", tvSlideIndex === 0);
+
+    if (tvSlideIndex === 5 && typeof renderMsgFaceFn === "function") {
+      const stage = $("hb-tv-msg-stage");
+      if (stage) {
+        if (currentMsgItems.length) {
+          if (prevSlideIndex !== 5 || tvMsgIndex < 0) {
+            tvMsgIndex = (tvMsgIndex + 1) % currentMsgItems.length;
+          } else {
+            tvMsgIndex = tvMsgIndex % currentMsgItems.length;
+          }
+          stage.innerHTML = `<div class="hb-msg-static">${renderMsgFaceFn(currentMsgItems[tvMsgIndex], tvMsgIndex, currentMsgItems.length)}</div>`;
+        } else {
+          stage.innerHTML = `<div class="hb-msg-static">${renderMsgFaceFn(null, 0, 0)}</div>`;
+        }
+      }
+    }
 
     slides.forEach((s, i) => {
       s.classList.toggle("is-active", i + 1 === tvSlideIndex);
@@ -164,6 +184,7 @@ let dashSettings = {};
     if (!$("hb-tv-topbar")) return;
     if (resetToFirst) {
       tvSlideIndex = 0;
+      tvMsgIndex = -1;
       tvPaused = false;
     }
     updateTvClockDom();
@@ -224,7 +245,7 @@ let dashSettings = {};
     const C = window.__hseCache;
     if (!C || !uid) return false;
 
-    const [cachedSet, leftImg, rightImg, kmImg] = await Promise.all([
+    const [cachedSet, leftImg, rightImg, legacyKmImg] = await Promise.all([
       C.getSettings(uid),
       C.getImage(uid, "left"),
       C.getImage(uid, "right"),
@@ -234,13 +255,31 @@ let dashSettings = {};
     if (!cachedSet || !cachedSet.settings) return false;
 
     const cloned = JSON.parse(JSON.stringify(cachedSet.settings));
-    if (kmImg && kmImg.dataUrl) {
+    const kmMetaList = Array.isArray(cloned.key_message?.items) ? cloned.key_message.items : [];
+    const nextKmHashes = {};
+
+    if (kmMetaList.length) {
+      const kmImgs = await Promise.all(kmMetaList.map(m => C.getImage(uid, "km_" + m.id)));
+      const hydrated = [];
+      kmMetaList.forEach((m, i) => {
+        const imgObj = kmImgs[i];
+        if (imgObj && imgObj.dataUrl) {
+          const h = imgObj.hash || m.hash || "";
+          if (h) nextKmHashes[m.id] = h;
+          hydrated.push({ ...m, image: imgObj.dataUrl });
+        }
+      });
       cloned.key_message = cloned.key_message || {};
-      cloned.key_message.image = kmImg.dataUrl;
-      assetHashes.key_message = kmImg.hash || cloned.key_message.imageHash || "";
-    } else {
-      assetHashes.key_message = "";
+      cloned.key_message.items = hydrated;
+    } else if (legacyKmImg && legacyKmImg.dataUrl) {
+      const h = legacyKmImg.hash || cloned.key_message?.imageHash || "";
+      if (h) nextKmHashes.legacy = h;
+      cloned.key_message = cloned.key_message || {};
+      cloned.key_message.items = [{ id: "legacy", image: legacyKmImg.dataUrl, hash: h }];
     }
+
+    assetHashes.kmItems = nextKmHashes;
+    assetHashes.key_message = nextKmHashes.legacy || "";
 
     dashSettings = cloned;
     brandLogos = {
@@ -264,9 +303,13 @@ let dashSettings = {};
     if (assetsPromise) return assetsPromise;
 
     assetsPromise = (async () => {
-      const settingsPayload = assetHashes.key_message
-        ? { knownHashes: { key_message: assetHashes.key_message } }
-        : {};
+      const settingsPayload = {};
+      if (assetHashes.kmItems && Object.keys(assetHashes.kmItems).length) {
+        settingsPayload.knownKmHashes = { ...assetHashes.kmItems };
+      } else if (assetHashes.key_message) {
+        settingsPayload.knownHashes = { key_message: assetHashes.key_message };
+      }
+
       const brandingPayload = (assetHashes.left || assetHashes.right)
         ? { knownHashes: { left: assetHashes.left, right: assetHashes.right } }
         : {};
@@ -281,37 +324,71 @@ let dashSettings = {};
       if (settingsRes.status === "fulfilled") {
         anyOk = true;
         const incoming = settingsRes.value?.settings || {};
-        const prevKmImg = dashSettings.key_message?.image || "";
-        const nextKm = incoming.key_message || {};
+        const prevItems = Array.isArray(dashSettings.key_message?.items) ? dashSettings.key_message.items : [];
+        const prevById = {};
+        prevItems.forEach(it => { if (it && it.id) prevById[it.id] = it; });
 
-        if (nextKm.imageUnchanged && prevKmImg) {
-          nextKm.image = prevKmImg;
-          assetHashes.key_message = nextKm.imageHash || assetHashes.key_message;
-        } else if (nextKm.image) {
-          assetHashes.key_message = nextKm.imageHash || "";
-          if (C && uid) {
-            await C.setImage(uid, "key_message", {
-              dataUrl: nextKm.image,
-              hash: assetHashes.key_message
-            });
+        const nextKm = incoming.key_message || {};
+        const serverItems = Array.isArray(nextKm.items)
+          ? nextKm.items
+          : (nextKm.image ? [{ id: "legacy", image: nextKm.image, hash: nextKm.imageHash || "" }] : []);
+
+        const finalItems = [];
+        const nextKmHashes = {};
+        const activeIds = new Set();
+
+        for (const srv of serverItems) {
+          if (!srv || !srv.id) continue;
+          activeIds.add(srv.id);
+
+          if (srv.unchanged && prevById[srv.id]?.image) {
+            const h = srv.hash || assetHashes.kmItems[srv.id] || "";
+            if (h) nextKmHashes[srv.id] = h;
+            finalItems.push({ ...srv, image: prevById[srv.id].image, unchanged: false });
+          } else if (srv.image) {
+            const h = srv.hash || "";
+            if (h) nextKmHashes[srv.id] = h;
+            if (C && uid) {
+              await C.setImage(uid, "km_" + srv.id, {
+                dataUrl: srv.image,
+                hash: h,
+                mimeType: srv.mimeType || "",
+                fileName: srv.fileName || ""
+              });
+            }
+            finalItems.push(srv);
           }
-        } else {
-          assetHashes.key_message = "";
-          if (C && uid) await C.deleteImage(uid, "key_message");
         }
 
-        incoming.key_message = nextKm;
+        if (C && uid) {
+          for (const oldIt of prevItems) {
+            if (oldIt?.id && !activeIds.has(oldIt.id)) {
+              await C.deleteImage(uid, "km_" + oldIt.id);
+            }
+          }
+          await C.deleteImage(uid, "key_message");
+        }
+
+        assetHashes.kmItems = nextKmHashes;
+        assetHashes.key_message = "";
+        incoming.key_message = {
+          ...nextKm,
+          items: finalItems,
+          total: finalItems.length
+        };
         dashSettings = incoming;
 
         if (C && uid) {
           const toStore = JSON.parse(JSON.stringify(incoming));
-          if (toStore.key_message) delete toStore.key_message.image;
+          if (toStore.key_message && Array.isArray(toStore.key_message.items)) {
+            toStore.key_message.items = finalItems.map(({ image, ...meta }) => meta);
+            delete toStore.key_message.image;
+          }
           await C.setSettings(uid, toStore);
         }
       } else {
         console.warn("Settings load failed", settingsRes.reason);
       }
-
       if (brandingRes.status === "fulfilled") {
         anyOk = true;
         const bData = brandingRes.value?.data || { left: null, right: null };
@@ -623,14 +700,11 @@ async function render(data, options = {}) {
         </div>
       `;
 
-    const tvMsgInitialHTML = msgItems.length >= 2
-      ? `
-        <div class="hb-msg-flip-inner" id="hb-tv-msg-flip-inner">
-          <div class="hb-msg-face hb-msg-face-front">${buildMsgFaceHTML(msgItems[0], 0, msgItems.length)}</div>
-          <div class="hb-msg-face hb-msg-face-back">${buildMsgFaceHTML(msgItems[1], 1, msgItems.length)}</div>
-        </div>
-      `
-      : `<div class="hb-msg-static">${buildMsgFaceHTML(msgItems[0] || null, 0, msgItems.length)}</div>`;
+    currentMsgItems = msgItems;
+    renderMsgFaceFn = buildMsgFaceHTML;
+
+    const initTvMsgIdx = msgItems.length ? (Math.max(0, tvMsgIndex) % msgItems.length) : 0;
+    const tvMsgInitialHTML = `<div class="hb-msg-static">${buildMsgFaceHTML(msgItems[initTvMsgIdx] || null, initTvMsgIdx, msgItems.length)}</div>`;
 
     const tvEmgPillsHTML = emgList.map(e => `
       <div class="hb-tv-emg-pill">
