@@ -36,7 +36,7 @@ function deModule() {
   let entryLoadSeq = 0;
   let monthFilter = "";
 
-  let editingDailyDate = "";
+  let editingDailyRecordId = "";
   let editingAct = null;
   let editingCompId = "";
   let confirmDeleteKey = "";
@@ -120,7 +120,7 @@ function deModule() {
   }
 
   function resetEditModes() {
-    editingDailyDate = "";
+    editingDailyRecordId = "";
     editingAct = null;
     editingCompId = "";
     confirmDeleteKey = "";
@@ -303,9 +303,9 @@ function deModule() {
           <div class="sm-field"><label>Manpower</label>
             <input type="number" name="Manpower" min="0" value="0"></div>
           <div class="sm-field"><label>Working Hours (per person)</label>
-            <input type="number" name="Working_Hours" min="0" max="24" step="0.5" value="8"></div>
+            <input type="number" name="Working_Hours" min="0" max="24" step="any" value="8"></div>
           <div class="sm-field de-field-wide"><label>Remarks</label>
-            <textarea name="Remarks" rows="2" maxlength="1000"></textarea></div>
+            <textarea name="Remarks" rows="2" maxlength="1000" placeholder="e.g. General Shift 8h / Security 13h"></textarea></div>
         </div>
         <div id="de-daily-msg" class="message"></div>
         <div class="sm-form-actions">
@@ -314,7 +314,7 @@ function deModule() {
       </form>
       <div class="de-calc-preview">
         <strong>Daily Manhours:</strong> <span id="de-manhours">0</span>
-        <small>(Manpower × Working Hours — calculated on server)</small>
+        <small>(Decimals allowed; same date par alag shift/hours ki nayi entry separate save hogi)</small>
       </div>
       <div id="de-daily-list-wrap" style="margin-top:20px;"></div>
     `;
@@ -327,7 +327,8 @@ function deModule() {
       const fd = new FormData(form);
       const m = numberOrZero(fd.get("Manpower"));
       const h = numberOrZero(fd.get("Working_Hours"));
-      if (preview) preview.textContent = (m * h).toLocaleString();
+      const rounded = Math.round((m * h) * 100) / 100;
+      if (preview) preview.textContent = rounded.toLocaleString(undefined, { maximumFractionDigits: 2 });
     };
     form.addEventListener("input", updatePreview);
     updatePreview();
@@ -338,7 +339,7 @@ function deModule() {
   }
 
   function clearDailyEdit() {
-    editingDailyDate = "";
+    editingDailyRecordId = "";
     const form = $("de-daily-form");
     if (form) {
       form.reset();
@@ -382,7 +383,7 @@ function deModule() {
               <thead>
                 <tr>
                   <th>Date</th><th>Fat.</th><th>LTI</th><th>MTC</th><th>FAC</th>
-                  <th>NM</th><th>UA/UC</th><th>Manpower</th><th>Manhours</th><th>Actions</th>
+                  <th>NM</th><th>UA/UC</th><th>Manpower</th><th>Manhours</th><th>Remarks</th><th>Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -399,6 +400,7 @@ function deModule() {
                       <td>${r.Unsafe_Acts + r.Unsafe_Conditions}</td>
                       <td>${r.Manpower} (${r.Working_Hours}h)</td>
                       <td>${Number(r.Daily_Manhours || 0).toLocaleString()}</td>
+                      <td style="max-width:180px;white-space:normal;">${escapeHTML(r.Remarks || "—")}</td>
                       <td class="actions-cell">
                         <button type="button" class="btn-small" data-d-edit="${escapeHTML(r.recordId)}">Edit</button>
                         <button type="button" class="btn-small btn-deactivate" data-d-del="${escapeHTML(r.recordId)}">
@@ -422,7 +424,7 @@ function deModule() {
         const rec = (entryCache.daily || []).find(x => x.recordId === btn.dataset.dEdit);
         const form = $("de-daily-form");
         if (!rec || !form) return;
-        editingDailyDate = rec.date;
+        editingDailyRecordId = rec.recordId;
         form.querySelector('input[name="date"]').value = rec.date;
         ["Fatality", "LTI", "MTC", "FAC", "Near_Miss", "Unsafe_Acts", "Unsafe_Conditions", "Manpower", "Working_Hours"].forEach(k => {
           const el = form.querySelector(`input[name="${k}"]`);
@@ -435,7 +437,7 @@ function deModule() {
         const banner = $("de-daily-edit-banner");
         const txt = $("de-daily-edit-text");
         if (banner && txt) {
-          txt.textContent = `Editing Daily HSE record for ${rec.date}`;
+          txt.textContent = `Editing Daily HSE record for ${rec.date} (${rec.Working_Hours}h)`;
           banner.classList.remove("hidden");
         }
         const sub = $("de-daily-submit");
@@ -460,7 +462,7 @@ function deModule() {
           await apiRequest("daily.delete", { siteId, recordId: id });
           confirmDeleteKey = "";
           showMessage("Daily record deleted.", "success");
-          if (editingDailyDate) clearDailyEdit();
+          if (editingDailyRecordId === id) clearDailyEdit();
           await loadEntryLists(siteId);
         } catch (err) {
           showMessage("Delete failed: " + (err.message || "Error"), "error");
@@ -506,7 +508,12 @@ function deModule() {
     if (L) L.buttonBusy(btn, true, "Saving...");
 
     try {
-      const res = await apiRequest("daily.save", { siteId, date, data });
+      const res = await apiRequest("daily.save", {
+        siteId,
+        recordId: editingDailyRecordId || undefined,
+        date,
+        data
+      });
       setMsg("de-daily-msg", res.message || "Daily record saved successfully.", "success");
       showMessage(res.message || "Daily record saved.", "success");
       clearDailyEdit();
