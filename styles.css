@@ -3052,12 +3052,12 @@ body.is-fullscreen .hb-header-text p {
   }
 }
 /* ================================================
-   SAFE MANHOURS <-> MANDAYS 3D FLIP
+   SAFE MANHOURS <-> MANDAYS 3D FLIP (SMOOTH Z-SAFE)
 ================================================ */
 .hse-board .hb-mh-flip-card {
   flex: 1;
   min-width: 0;
-  perspective: 1000px;
+  perspective: 1200px;
 }
 
 .hse-board .hb-mh-flip-inner {
@@ -3065,7 +3065,8 @@ body.is-fullscreen .hb-header-text p {
   width: 100%;
   height: 100%;
   transform-style: preserve-3d;
-  transition: transform 0.65s cubic-bezier(0.4, 0.2, 0.2, 1);
+  will-change: transform;
+  transition: transform 0.75s cubic-bezier(0.4, 0.2, 0.2, 1);
 }
 
 .hse-board .hb-mh-face {
@@ -3074,16 +3075,24 @@ body.is-fullscreen .hb-header-text p {
   height: 100%;
   margin: 0;
   box-sizing: border-box;
+  backface-visibility: hidden !important;
+  -webkit-backface-visibility: hidden !important;
+  transition: none !important;
+}
+
+.hse-board .hb-mh-face::before {
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
 }
 
-.hse-board .hb-mh-face:hover {
-  transform: none !important;
+.hse-board .hb-mh-face-front,
+.hse-board .hb-mh-face-front:hover {
+  transform: rotateY(0deg) translateZ(1px) !important;
 }
 
-.hse-board .hb-mh-face-back {
-  transform: rotateY(180deg) !important;
+.hse-board .hb-mh-face-back,
+.hse-board .hb-mh-face-back:hover {
+  transform: rotateY(180deg) translateZ(1px) !important;
 }
 /* ================================================
    FULLSCREEN TV 10-SECOND 6-SLIDE CAROUSEL (OVERVIEW + 5 3D SLIDES)
