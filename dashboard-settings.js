@@ -35,10 +35,83 @@ function dsModule() {
     if (L) L.show("Loading settings...");
 
     try {
-      const res = await apiRequest("settings.get");
+      const C = window.__hseCache;
+      const uid = state.profile?.uid || state.user?.uid || "";
+      const knownKmHashes = {};
+      const cachedImgById = {};
+      let cachedKmMeta = [];
+
+      if (C && uid) {
+        try {
+          const cachedSet = await C.getSettings(uid);
+          cachedKmMeta = Array.isArray(cachedSet?.settings?.key_message?.items)
+            ? cachedSet.settings.key_message.items
+            : [];
+          const imgs = await Promise.all(
+            cachedKmMeta.map(m => C.getImage(uid, "km_" + m.id))
+          );
+          cachedKmMeta.forEach((m, i) => {
+            const imgObj = imgs[i];
+            if (imgObj && imgObj.dataUrl && (imgObj.hash || m.hash)) {
+              const h = imgObj.hash || m.hash;
+              knownKmHashes[m.id] = h;
+              cachedImgById[m.id] = imgObj.dataUrl;
+            }
+          });
+        } catch (cacheErr) {
+          console.warn("Settings cache read failed:", cacheErr);
+        }
+      }
+
+      const res = await apiRequest(
+        "settings.get",
+        Object.keys(knownKmHashes).length ? { knownKmHashes } : {}
+      );
       const settings = res.settings || {};
-      
-      const keyMsg = settings.key_message || {};
+      const rawKm = settings.key_message || {};
+      const serverItems = Array.isArray(rawKm.items)
+        ? rawKm.items
+        : (rawKm.image ? [{ id: "legacy", image: rawKm.image, hash: rawKm.imageHash || "", fileName: "key-message" }] : []);
+
+      const kmItems = [];
+      const activeIds = new Set();
+
+      for (const item of serverItems) {
+        activeIds.add(item.id);
+        let dataUrl = "";
+        if (item.unchanged && cachedImgById[item.id]) {
+          dataUrl = cachedImgById[item.id];
+        } else if (item.image) {
+          dataUrl = item.image;
+          if (C && uid) {
+            await C.setImage(uid, "km_" + item.id, {
+              dataUrl,
+              hash: item.hash || "",
+              mimeType: item.mimeType || "",
+              fileName: item.fileName || ""
+            });
+          }
+        }
+        if (dataUrl) {
+          kmItems.push({ ...item, image: dataUrl, unchanged: false });
+        }
+      }
+
+      if (C && uid) {
+        for (const oldM of cachedKmMeta) {
+          if (!activeIds.has(oldM.id)) {
+            await C.deleteImage(uid, "km_" + oldM.id);
+          }
+        }
+        const toStore = JSON.parse(JSON.stringify(settings));
+        if (toStore.key_message && Array.isArray(toStore.key_message.items)) {
+          toStore.key_message.items = kmItems.map(({ image, ...meta }) => meta);
+          delete toStore.key_message.image;
+        }
+        await C.setSettings(uid, toStore);
+      }
+
+      const keyMsg = { ...rawKm, items: kmItems };
       const emgList = settings.emergency_info?.value || [
         { label: "Ambulance", value: "" },
         { label: "Fire", value: "" }
@@ -76,20 +149,21 @@ function dsModule() {
             </div>
           </div>
 
-          <!-- KEY MESSAGE IMAGE -->
+          <!-- KEY MESSAGE IMAGES (UNLIMITED) -->
           <div class="panel">
             <div class="panel-header">
-              <h3>Safety Slogan / Key Message</h3>
-              <p>Upload a banner image (Max 1MB, PNG/JPG/WebP).</p>
-            </div>
-            <div class="ds-image-uploader">
-              <div class="ds-preview" id="ds-msg-preview">
-                ${keyMsg.image ? `<img src="${keyMsg.image}" />` : '<span>No image uploaded</span>'}
+              <div>
+                <h3>A Message For Every Life</h3>
+                <p>Add unlimited banner images (Max 1MB each, PNG/JPG/WebP • Best: 1470×700 px).</p>
               </div>
-              <input type="file" id="ds-msg-file" accept="image/png, image/jpeg, image/webp" style="display:none;" />
-              <button class="btn-small" id="ds-msg-btn">Upload / Replace Image</button>
-              <button class="btn-small btn-deactivate" id="ds-msg-del-btn" style="display:${keyMsg.image ? 'inline-block' : 'none'}">Delete Image</button>
+              <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                <span id="ds-msg-count" style="font-size:12px; font-weight:700; color:#475467;">${kmItems.length} image(s)</span>
+                <button class="btn-small" id="ds-msg-add-btn">+ Add Image(s)</button>
+              </div>
             </div>
+            <input type="file" id="ds-msg-file" accept="image/png, image/jpeg, image/webp" multiple style="display:none;" />
+            <input type="file" id="ds-msg-replace-file" accept="image/png, image/jpeg, image/webp" style="display:none;" />
+            <div id="ds-msg-gallery" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(175px, 1fr)); gap:12px;"></div>
           </div>
 
           <!-- EMERGENCY INFO -->
@@ -122,8 +196,14 @@ function dsModule() {
   ===================================================== */
 
     function bindEvents(keyMsg, emgList) {
+    let kmChanged = false;
     // Back
-    $("ds-back-btn").addEventListener("click", () => navigateTo("dashboard"));
+    $("ds-back-btn").addEventListener("click", () => {
+      navigateTo("dashboard");
+      if (kmChanged && typeof window.__hseReloadDashboard === "function") {
+        window.__hseReloadDashboard();
+      }
+    });
 
     // --- LOGO UPLOAD LOGIC ---
     async function loadLogos() {
@@ -173,33 +253,119 @@ function dsModule() {
     // --------------------------
 
   
-    // KEY MESSAGE IMAGE UPLOAD - DRIVE STORAGE
+   // KEY MESSAGE IMAGES (UNLIMITED MULTI-IMAGE + CACHE SYNC)
+    const C = window.__hseCache;
+    const uid = state.profile?.uid || state.user?.uid || "";
+    const kmItems = Array.isArray(keyMsg.items) ? keyMsg.items.slice() : [];
     const fileInp = $("ds-msg-file");
-    const msgBtn = $("ds-msg-btn");
-    const delBtn = $("ds-msg-del-btn");
-    const preview = $("ds-msg-preview");
+    const replaceInp = $("ds-msg-replace-file");
+    const addBtn = $("ds-msg-add-btn");
+    const gallery = $("ds-msg-gallery");
+    const countEl = $("ds-msg-count");
+    let pendingReplaceId = "";
 
-    msgBtn.addEventListener("click", () => fileInp.click());
+    function readFileAsDataUrl(file) {
+      return new Promise((resolve, reject) => {
+        const r = new FileReader();
+        r.onload = (ev) => resolve(ev.target.result);
+        r.onerror = () => reject(new Error("Unable to read selected image."));
+        r.readAsDataURL(file);
+      });
+    }
 
-    fileInp.addEventListener("change", async (e) => {
-      const file = e.target.files[0];
-      if (!file) return;
+    async function syncKmCache() {
+      if (!C || !uid) return;
+      try {
+        const cachedSet = await C.getSettings(uid);
+        const setObj = cachedSet?.settings ? JSON.parse(JSON.stringify(cachedSet.settings)) : {};
+        setObj.key_message = {
+          value: "",
+          items: kmItems.map(({ image, ...meta }) => meta),
+          total: kmItems.length
+        };
+        await C.setSettings(uid, setObj);
+      } catch (e) {
+        console.warn("Cache metadata sync failed:", e);
+      }
+    }
 
-      if (file.size > 1024 * 1024) {
-        showMessage("File too large (max 1MB).", "error");
-        fileInp.value = "";
+    function renderMsgGallery() {
+      if (countEl) countEl.textContent = `${kmItems.length} image(s)`;
+      if (!kmItems.length) {
+        gallery.innerHTML = `<div class="ds-preview" style="grid-column:1/-1; min-height:110px;"><span>No images uploaded yet</span></div>`;
         return;
       }
 
-      const reader = new FileReader();
+      gallery.innerHTML = kmItems.map((item, idx) => `
+        <div style="border:1px solid #d7e3f1; border-radius:10px; padding:8px; background:#f8fbff; display:flex; flex-direction:column; gap:8px;">
+          <div style="position:relative; height:110px; background:#fff; border:1px solid #e5eaf1; border-radius:8px; display:flex; align-items:center; justify-content:center; overflow:hidden;">
+            <span style="position:absolute; top:5px; left:6px; background:#10243a; color:#fff; font-size:10px; font-weight:800; padding:2px 6px; border-radius:6px;">#${idx + 1}</span>
+            <img src="${item.image}" alt="Message ${idx + 1}" style="max-width:100%; max-height:100%; object-fit:contain;" />
+          </div>
+          <div style="font-size:11px; color:#475467; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${escapeHTML(item.fileName || "")}">
+            ${escapeHTML(item.fileName || `Message ${idx + 1}`)}
+          </div>
+          <div style="display:flex; gap:6px; justify-content:space-between;">
+            <button type="button" class="btn-small" data-km-replace="${escapeHTML(item.id)}" style="flex:1; margin:0;">Replace</button>
+            <button type="button" class="btn-small btn-deactivate" data-km-del="${escapeHTML(item.id)}" style="margin:0;">✕</button>
+          </div>
+        </div>
+      `).join("");
 
-      reader.onload = async (ev) => {
-        const base64 = ev.target.result;
+      gallery.querySelectorAll("[data-km-replace]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          pendingReplaceId = btn.dataset.kmReplace;
+          replaceInp.value = "";
+          replaceInp.click();
+        });
+      });
 
-        if (L) L.show("Uploading image to Drive...");
+      gallery.querySelectorAll("[data-km-del]").forEach(btn => {
+        btn.addEventListener("click", async () => {
+          const itemId = btn.dataset.kmDel;
+          if (!confirm("Delete this key message image?")) return;
+          if (L) L.show("Deleting image...");
+          try {
+            await apiRequest("settings.image.delete", {
+              data: { key: "key_message", itemId }
+            });
+            const idx = kmItems.findIndex(x => x.id === itemId);
+            if (idx >= 0) kmItems.splice(idx, 1);
+            if (C && uid) await C.deleteImage(uid, "km_" + itemId);
+            await syncKmCache();
+            kmChanged = true;
+            renderMsgGallery();
+            showMessage("Image deleted.", "success");
+          } catch (err) {
+            showMessage("Delete failed: " + err.message, "error");
+          } finally {
+            if (L) L.hide();
+          }
+        });
+      });
+    }
 
+    renderMsgGallery();
+    addBtn.addEventListener("click", () => {
+      fileInp.value = "";
+      fileInp.click();
+    });
+
+    fileInp.addEventListener("change", async (e) => {
+      const files = Array.from(e.target.files || []);
+      if (!files.length) return;
+
+      let uploaded = 0;
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        if (file.size > 1024 * 1024) {
+          showMessage(`${file.name}: File too large (max 1MB).`, "error");
+          continue;
+        }
+        if (L) L.show(`Uploading image ${i + 1} of ${files.length}...`);
         try {
-          await apiRequest("settings.image.upload", {
+          const base64 = await readFileAsDataUrl(file);
+          const upRes = await apiRequest("settings.image.upload", {
             data: {
               key: "key_message",
               fileName: file.name,
@@ -207,60 +373,88 @@ function dsModule() {
               mimeType: file.type
             }
           });
-
-          preview.innerHTML =
-            `<img src="${base64}" style="max-height:100%; max-width:100%; object-fit:contain;" />`;
-
-          delBtn.style.display = "inline-block";
-
-          showMessage("Image uploaded successfully.", "success");
-
+          const newItem = upRes.data?.item || {
+            id: "km_" + Date.now() + "_" + i,
+            fileName: file.name,
+            mimeType: file.type,
+            hash: ""
+          };
+          kmItems.push({ ...newItem, image: base64 });
+          if (C && uid) {
+            await C.setImage(uid, "km_" + newItem.id, {
+              dataUrl: base64,
+              hash: newItem.hash || "",
+              mimeType: newItem.mimeType || file.type,
+              fileName: newItem.fileName || file.name
+            });
+          }
+          uploaded++;
+          kmChanged = true;
+          renderMsgGallery();
         } catch (err) {
-          console.error("Key message image upload error:", err);
-          showMessage("Upload failed: " + err.message, "error");
-
-        } finally {
-          if (L) L.hide();
-          fileInp.value = "";
+          showMessage(`Upload failed (${file.name}): ${err.message}`, "error");
         }
-      };
+      }
 
-      reader.onerror = () => {
-        showMessage("Unable to read selected image.", "error");
-        fileInp.value = "";
-      };
-
-      reader.readAsDataURL(file);
+      await syncKmCache();
+      if (L) L.hide();
+      fileInp.value = "";
+      if (uploaded > 0) showMessage(`${uploaded} image(s) uploaded.`, "success");
     });
 
+    replaceInp.addEventListener("change", async (e) => {
+      const file = e.target.files?.[0];
+      const itemId = pendingReplaceId;
+      pendingReplaceId = "";
+      if (!file || !itemId) return;
 
-    // DELETE KEY MESSAGE IMAGE
-    delBtn.addEventListener("click", async () => {
-      if (!confirm("Delete key message image?")) return;
+      if (file.size > 1024 * 1024) {
+        showMessage("File too large (max 1MB).", "error");
+        replaceInp.value = "";
+        return;
+      }
 
-      if (L) L.show("Deleting image...");
-
+      if (L) L.show("Replacing image...");
       try {
-        await apiRequest("settings.image.delete", {
+        const base64 = await readFileAsDataUrl(file);
+        const upRes = await apiRequest("settings.image.upload", {
           data: {
-            key: "key_message"
+            key: "key_message",
+            itemId,
+            fileName: file.name,
+            base64Data: base64.split(",")[1],
+            mimeType: file.type
           }
         });
+        const updatedItem = upRes.data?.item || {
+          id: itemId,
+          fileName: file.name,
+          mimeType: file.type,
+          hash: ""
+        };
+        const idx = kmItems.findIndex(x => x.id === itemId);
+        if (idx >= 0) kmItems[idx] = { ...updatedItem, image: base64 };
+        else kmItems.push({ ...updatedItem, image: base64 });
 
-        preview.innerHTML = "<span>No image uploaded</span>";
-        delBtn.style.display = "none";
-
-        showMessage("Image deleted.", "success");
-
+        if (C && uid) {
+          await C.setImage(uid, "km_" + updatedItem.id, {
+            dataUrl: base64,
+            hash: updatedItem.hash || "",
+            mimeType: updatedItem.mimeType || file.type,
+            fileName: updatedItem.fileName || file.name
+          });
+        }
+        await syncKmCache();
+        kmChanged = true;
+        renderMsgGallery();
+        showMessage("Image replaced successfully.", "success");
       } catch (err) {
-        console.error("Key message image deletion error:", err);
-        showMessage("Delete failed: " + err.message, "error");
-
+        showMessage("Replace failed: " + err.message, "error");
       } finally {
         if (L) L.hide();
+        replaceInp.value = "";
       }
     });
-
 
     // Emergency List
     const emgContainer = $("ds-emg-list");
